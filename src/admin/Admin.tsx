@@ -1,0 +1,185 @@
+import { useState } from 'react';
+import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import type { Inquiry, L10n, Program } from '../../shared/types';
+import { useApp } from '../App';
+import { call } from '../api';
+import { Alert, AppStatusBadge, Empty, useAction, useLoad } from '../components/ui';
+import { fmtDate } from '../i18n';
+import AdminPrograms from './Programs';
+import AdminMembers from './Members';
+import AdminVolunteers from './Volunteers';
+import AdminReport from './Report';
+import { AdminPosts, AdminPhotos } from './Content';
+import { AdminSettings, AdminCertificates } from './Settings';
+import AdminAccounting from './Accounting';
+
+const TABS: [string, string, boolean?][] = [
+  ['', '신청 관리'],
+  ['programs', '프로그램·출석·수료'],
+  ['members', '회원'],
+  ['volunteers', '자원봉사'],
+  ['report', '사업실적 보고서'],
+  ['certificates', '수료증'],
+  ['posts', '게시글'],
+  ['photos', '사진'],
+  ['inquiries', '상담·문의'],
+  ['accounting', '회계', true],
+  ['settings', '센터 정보·설정', true],
+];
+
+export default function Admin() {
+  const { me, meLoaded, path } = useApp();
+  if (!meLoaded) return <p className="band">불러오는 중…</p>;
+  if (!me) return <Navigate to={`${path('/login')}?returnTo=${encodeURIComponent(path('/admin'))}`} replace />;
+  if (me.role === 'member') return <section className="band"><Alert kind="error">관리자 권한이 없어요.</Alert></section>;
+  const isSuper = me.role === 'super';
+  return (
+    <section className="band admin" lang="ko">
+      <div className="admin-head">
+        <h1 className="h2">관리자</h1>
+        <span className="muted">{me.name} · {isSuper ? '최고관리자' : '담당자'}</span>
+      </div>
+      <nav className="scroll chips tabs admin-tabs">
+        {TABS.filter(([, , sup]) => !sup || isSuper).map(([p, label]) => (
+          <NavLink key={p} end to={path(`/admin${p ? `/${p}` : ''}`)}>{label}</NavLink>
+        ))}
+      </nav>
+      <Routes>
+        <Route index element={<Applications />} />
+        <Route path="programs" element={<AdminPrograms />} />
+        <Route path="members" element={<AdminMembers />} />
+        <Route path="volunteers" element={<AdminVolunteers />} />
+        <Route path="report" element={<AdminReport />} />
+        <Route path="certificates" element={<AdminCertificates />} />
+        <Route path="posts" element={<AdminPosts />} />
+        <Route path="photos" element={<AdminPhotos />} />
+        <Route path="inquiries" element={<Inquiries />} />
+        {isSuper && <Route path="accounting" element={<AdminAccounting />} />}
+        {isSuper && <Route path="settings" element={<AdminSettings />} />}
+      </Routes>
+    </section>
+  );
+}
+
+interface AdminApp {
+  id: string; programId: string; status: string; statusNote?: string; createdAt: string; memo: string;
+  programTitle: L10n; trackNames: L10n[]; participantName: string; participant: { kind: string };
+  child?: { name: string; birthYear: number; relation: string };
+  consents: { photo: boolean; guardianAt?: string };
+  member: { id: string; name: string; username: string; phone: string; wechatId?: string; koreanLevel?: string } | null;
+}
+
+const STATUSES = ['pending', 'approved', 'waitlist', 'rejected', 'cancelled', 'completed'];
+const ST_KO: Record<string, string> = { pending: '승인 대기', approved: '승인', waitlist: '대기자', rejected: '반려', cancelled: '신청 취소', completed: '수료' };
+const LVL: Record<string, string> = { none: '처음', beginner: '초급', intermediate: '중급', advanced: '고급' };
+
+export const phoneFmt = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3');
+
+function Applications() {
+  const { site } = useApp();
+  const [filter, setFilter] = useState({ programId: '', status: 'pending', q: '' });
+  const { data, reload } = useLoad<AdminApp[]>('adminApplications', filter, [filter.programId, filter.status, filter.q]);
+  const programs = useLoad<Program[]>('adminPrograms').data ?? site!.programs;
+  const { run, busy, error } = useAction();
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const setStatus = async (id: string, status: string) => {
+    if (await run(() => call('setApplicationStatus', { id, status, note: notes[id] ?? '' }))) reload();
+  };
+  return (
+    <div>
+      <div className="filters">
+        <select value={filter.programId} onChange={(e) => setFilter({ ...filter, programId: e.target.value })} aria-label="프로그램">
+          <option value="">모든 프로그램</option>
+          {programs.map((p) => <option key={p.id} value={p.id}>{p.title.ko}</option>)}
+        </select>
+        <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })} aria-label="상태">
+          <option value="">모든 상태</option>
+          {STATUSES.map((s) => <option key={s} value={s}>{ST_KO[s]}</option>)}
+        </select>
+        <input type="search" placeholder="이름·아이디·전화 검색" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} />
+      </div>
+      <Alert kind="error">{error}</Alert>
+      {!data ? <p>불러오는 중…</p> : data.length === 0 ? <Empty>해당하는 신청이 없어요.</Empty> : (
+        <ul className="admin-list">
+          {data.map((a) => (
+            <li key={a.id} className="admin-item">
+              <div className="applist-top">
+                <b>{a.programTitle.ko}{a.trackNames.length ? ` · ${a.trackNames.map((n) => n.ko).join(', ')}` : ''}</b>
+                <AppStatusBadge status={a.status} />
+              </div>
+              <dl className="meta">
+                <dt>신청인</dt><dd>{a.member ? `${a.member.name} (${a.member.username})` : '-'}</dd>
+                {a.participant.kind === 'child' && a.child && (<><dt>참여 자녀</dt><dd>{a.child.name} · {a.child.birthYear}년생 · {a.child.relation || '관계 미입력'} · 보호자 동의 {a.consents.guardianAt ? '있음' : '없음'}</dd></>)}
+                <dt>연락처</dt><dd>{a.member ? phoneFmt(a.member.phone) : ''}{a.member?.wechatId ? ` · 위챗 ${a.member.wechatId}` : ''}</dd>
+                {a.member?.koreanLevel && (<><dt>한국어</dt><dd>{LVL[a.member.koreanLevel]}</dd></>)}
+                <dt>신청일</dt><dd>{fmtDate(a.createdAt)} · 사진 게시 {a.consents.photo ? '동의' : '비동의'}</dd>
+                {a.memo && (<><dt>남긴 말</dt><dd>{a.memo}</dd></>)}
+                {a.statusNote && (<><dt>안내</dt><dd>{a.statusNote}</dd></>)}
+              </dl>
+              {!['cancelled', 'completed'].includes(a.status) && (
+                <div className="actions">
+                  <input placeholder="회원에게 보일 안내 (선택)" value={notes[a.id] ?? ''} onChange={(e) => setNotes({ ...notes, [a.id]: e.target.value })} />
+                  <div className="row">
+                    {a.status !== 'approved' && <button className="btn" disabled={busy} onClick={() => setStatus(a.id, 'approved')}>승인</button>}
+                    {a.status !== 'waitlist' && <button className="btn ghost" disabled={busy} onClick={() => setStatus(a.id, 'waitlist')}>대기자</button>}
+                    {a.status !== 'rejected' && <button className="btn ghost danger" disabled={busy} onClick={() => setStatus(a.id, 'rejected')}>반려</button>}
+                    {a.status !== 'pending' && <button className="btn ghost" disabled={busy} onClick={() => setStatus(a.id, 'pending')}>승인 대기로</button>}
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted small">상태를 바꾸면 회원의 마이페이지 알림에 표시돼요. 문자 서비스가 설정되어 있으면 문자도 보내요.</p>
+    </div>
+  );
+}
+
+const TOPIC_KO: Record<string, string> = { stay: '체류·비자 서류', daily: '생활·행정', school: '자녀 교육·학교', work: '일·직장', family: '가족·마음', other: '그 밖의 고민' };
+const METHOD_KO: Record<string, string> = { phone: '전화·문자', wechat: '위챗', kakao: '카카오톡', email: '이메일' };
+
+function Inquiries() {
+  const { data, reload } = useLoad<Inquiry[]>('adminInquiries');
+  const { run } = useAction();
+  const [kind, setKind] = useState<'all' | 'counsel' | 'inquiry'>('all');
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  if (!data) return <p>불러오는 중…</p>;
+  const list = data.filter((q) => kind === 'all' || (q.kind ?? 'inquiry') === kind);
+  const open = (k: string) => data.filter((q) => !q.handled && (k === 'all' || (q.kind ?? 'inquiry') === k)).length;
+  return (
+    <>
+      <nav className="scroll chips" aria-label="문의 종류">
+        {([['all', '전체'], ['counsel', '생활 상담'], ['inquiry', '일반 문의']] as const).map(([k, label]) => (
+          <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{label} ({open(k)})</button>
+        ))}
+      </nav>
+      <p className="muted small">괄호 안 숫자는 아직 처리하지 않은 건수예요. 상담 내용은 상담 목적으로만 보고, 외부로 옮기지 마세요.</p>
+      {!list.length ? <Empty>받은 내역이 없어요.</Empty> : (
+        <ul className="admin-list">
+          {list.map((q) => (
+            <li key={q.id} className={`admin-item ${q.handled ? 'done' : ''}`}>
+              <div className="applist-top">
+                <b>{q.kind === 'counsel' ? <span className="tag">상담 · {TOPIC_KO[q.topic ?? ''] ?? '-'}</span> : <span className="tag">문의</span>} {q.name}{q.organization ? ` · ${q.organization}` : ''}</b>
+                <span className="muted">{fmtDate(q.createdAt)}</span>
+              </div>
+              {q.kind === 'counsel' ? (
+                <p>연락: {METHOD_KO[q.contactMethod ?? ''] ?? ''} {q.contact} · 편한 언어: {q.lang === 'zh' ? '중국어' : '한국어'}{q.preferredTime ? ` · 편한 시간: ${q.preferredTime}` : ''}</p>
+              ) : <p>연락처: {q.contact}</p>}
+              <p className="pre">{q.message}</p>
+              <label className="field"><span className="field-l">담당자 메모 (신청자에게는 보이지 않아요)</span>
+                <textarea rows={2} value={notes[q.id] ?? q.staffNote ?? ''} onChange={(e) => setNotes({ ...notes, [q.id]: e.target.value })} />
+              </label>
+              <div className="row">
+                {notes[q.id] !== undefined && notes[q.id] !== (q.staffNote ?? '') && (
+                  <button className="btn ghost" onClick={() => run(() => call('setInquiryHandled', { id: q.id, staffNote: notes[q.id] })).then(reload)}>메모 저장</button>
+                )}
+                <label className="check"><input type="checkbox" checked={q.handled} onChange={(e) => run(() => call('setInquiryHandled', { id: q.id, handled: e.target.checked })).then(reload)} /><span>{q.kind === 'counsel' ? '상담 완료' : '답변 완료'}</span></label>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

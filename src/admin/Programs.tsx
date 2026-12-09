@@ -1,0 +1,212 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { Attendance, ClassSession, L10n, Program } from '../../shared/types';
+import { useApp } from '../App';
+import { call } from '../api';
+import { Alert, Empty, useAction, useLoad } from '../components/ui';
+
+const PS: Record<string, string> = { recruiting: '모집 중', ongoing: '진행 중 (신청은 센터 문의)', intro: '소개만 (일정 준비 중)', closed: '모집 마감', hidden: '비공개' };
+const CAT: Record<string, string> = { korean: '한국어교육', family: '어린이·가족', senior: '어르신', exchange: '유학생·문화교류' };
+
+export default function AdminPrograms() {
+  const { refreshSite } = useApp();
+  const { data, reload } = useLoad<Program[]>('adminPrograms');
+  const [edit, setEdit] = useState<Program | 'new' | null>(null);
+  const [roster, setRoster] = useState<string | null>(null);
+  const { run, error } = useAction();
+  if (!data) return <p>불러오는 중…</p>;
+  if (edit) return <ProgramEditor program={edit === 'new' ? null : edit} onDone={() => { setEdit(null); reload(); refreshSite(); }} />;
+  if (roster) return <Roster programId={roster} onBack={() => setRoster(null)} />;
+  return (
+    <div>
+      <div className="row between">
+        <p className="muted">‘모집 중’일 때만 신청 버튼이 보여요. 일정이 확정되지 않은 활동은 ‘소개만’으로 두세요.</p>
+        <button className="btn" onClick={() => setEdit('new')}>새 프로그램</button>
+      </div>
+      <Alert kind="error">{error}</Alert>
+      <ul className="admin-list">
+        {data.map((p) => (
+          <li key={p.id} className="admin-item">
+            <div className="applist-top">
+              <b>{p.title.ko} <small className="muted">{CAT[p.category]} · {p.mode === 'online' ? '온라인' : '현장'}</small></b>
+              <select value={p.status} aria-label="모집 상태" onChange={(e) => run(() => call('setProgramStatus', { id: p.id, status: e.target.value })).then(() => { reload(); refreshSite(); })}>
+                {Object.entries(PS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+            <div className="row">
+              <button className="btn ghost" onClick={() => setEdit(p)}>내용 편집</button>
+              <button className="btn ghost" onClick={() => setRoster(p.id)}>회차·출석·수료</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function L10nInput({ label, value, onChange, area }: { label: string; value: L10n; onChange(v: L10n): void; area?: boolean }) {
+  const El = area ? 'textarea' : 'input';
+  return (
+    <fieldset className="l10n">
+      <legend>{label}</legend>
+      <label><span>한국어</span><El rows={area ? 4 : undefined} value={value.ko} onChange={(e: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement>) => onChange({ ...value, ko: e.target.value })} /></label>
+      <label><span>中文</span><El lang="zh-Hans" rows={area ? 4 : undefined} value={value.zh} onChange={(e: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement>) => onChange({ ...value, zh: e.target.value })} /></label>
+    </fieldset>
+  );
+}
+export { L10nInput };
+
+const blank = (): L10n => ({ ko: '', zh: '' });
+
+function ProgramEditor({ program, onDone }: { program: Program | null; onDone(): void }) {
+  const [p, setP] = useState<Program>(
+    program ?? {
+      id: '', category: 'korean', title: blank(), summary: blank(), description: blank(), target: blank(), schedule: blank(),
+      mode: 'onsite', place: blank(), cost: blank(), howToApply: blank(), status: 'intro', tracks: [], guardianRequired: false, order: 50,
+    },
+  );
+  const { run, busy, error } = useAction();
+  const set = <K extends keyof Program>(k: K) => (v: Program[K]) => setP({ ...p, [k]: v });
+  const save = async () => {
+    if (await run(() => call('saveProgram', { ...p, existingId: program?.id }))) onDone();
+  };
+  return (
+    <div className="editor">
+      <button className="linklike" onClick={onDone}>← 목록</button>
+      <h2 className="h3">{program ? '프로그램 편집' : '새 프로그램'}</h2>
+      <div className="form two">
+        {!program && <label className="field"><span className="field-l">주소에 쓸 영문 ID (예: summer-camp)</span><input value={p.id} onChange={(e) => set('id')(e.target.value)} /></label>}
+        <label className="field"><span className="field-l">분야</span>
+          <select value={p.category} onChange={(e) => set('category')(e.target.value as Program['category'])}>{Object.entries(CAT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        </label>
+        <label className="field"><span className="field-l">방식</span>
+          <select value={p.mode} onChange={(e) => set('mode')(e.target.value as Program['mode'])}><option value="online">온라인</option><option value="onsite">현장</option></select>
+        </label>
+        <label className="field"><span className="field-l">모집 상태</span>
+          <select value={p.status} onChange={(e) => set('status')(e.target.value as Program['status'])}>{Object.entries(PS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        </label>
+        <label className="field"><span className="field-l">표시 순서</span><input type="number" value={p.order} onChange={(e) => set('order')(Number(e.target.value))} /></label>
+      </div>
+      <L10nInput label="프로그램 이름 *" value={p.title} onChange={set('title')} />
+      <L10nInput label="카드 요약" value={p.summary} onChange={set('summary')} />
+      <L10nInput label="상세 설명" value={p.description} onChange={set('description')} area />
+      <L10nInput label="대상" value={p.target} onChange={set('target')} />
+      <L10nInput label="일정" value={p.schedule} onChange={set('schedule')} />
+      <L10nInput label="장소 (온라인 접속 비밀번호는 적지 마세요)" value={p.place} onChange={set('place')} />
+      <L10nInput label="비용" value={p.cost} onChange={set('cost')} />
+      <L10nInput label="신청 방법" value={p.howToApply} onChange={set('howToApply')} area />
+      <L10nInput label="신청자에게만 보이는 참여 정보 (Zoom 회의번호·비밀번호 등)" value={p.accessInfo ?? { ko: '', zh: '' }} onChange={set('accessInfo')} area />
+      <p className="muted small">이 내용은 공개 화면에 나오지 않아요. 신청한 회원(대기 중·승인)의 마이페이지와 신청 완료 화면에만 보여요.</p>
+      <L10nInput label="신청 버튼 문구 (비우면 ‘신청하기’)" value={p.applyLabel ?? blank()} onChange={set('applyLabel')} />
+      <fieldset className="l10n">
+        <legend>반 (선택)</legend>
+        {p.tracks.map((tr, i) => (
+          <div key={i} className="track-edit">
+            <input placeholder="반 ID (영문)" value={tr.id} onChange={(e) => set('tracks')(p.tracks.map((x, j) => (j === i ? { ...x, id: e.target.value } : x)))} />
+            <input placeholder="반 이름" value={tr.name.ko} onChange={(e) => set('tracks')(p.tracks.map((x, j) => (j === i ? { ...x, name: { ...x.name, ko: e.target.value } } : x)))} />
+            <input lang="zh-Hans" placeholder="班级名称" value={tr.name.zh} onChange={(e) => set('tracks')(p.tracks.map((x, j) => (j === i ? { ...x, name: { ...x.name, zh: e.target.value } } : x)))} />
+            <input placeholder="일정 (한국어)" value={tr.schedule.ko} onChange={(e) => set('tracks')(p.tracks.map((x, j) => (j === i ? { ...x, schedule: { ...x.schedule, ko: e.target.value } } : x)))} />
+            <input lang="zh-Hans" placeholder="日程（中文）" value={tr.schedule.zh} onChange={(e) => set('tracks')(p.tracks.map((x, j) => (j === i ? { ...x, schedule: { ...x.schedule, zh: e.target.value } } : x)))} />
+            <input type="date" value={tr.startDate ?? ''} onChange={(e) => set('tracks')(p.tracks.map((x, j) => (j === i ? { ...x, startDate: e.target.value } : x)))} />
+            <button className="btn ghost danger" onClick={() => set('tracks')(p.tracks.filter((_, j) => j !== i))}>반 삭제</button>
+          </div>
+        ))}
+        <button className="btn ghost" onClick={() => set('tracks')([...p.tracks, { id: `t${p.tracks.length + 1}`, name: blank(), schedule: blank() }])}>반 추가</button>
+      </fieldset>
+      <label className="check"><input type="checkbox" checked={p.guardianRequired} onChange={(e) => set('guardianRequired')(e.target.checked)} /><span>어린이 프로그램 (보호자가 자녀로 신청)</span></label>
+      {p.guardianRequired && (
+        <div className="row">
+          <label className="field"><span className="field-l">최소 나이</span><input type="number" value={p.minAge ?? ''} onChange={(e) => set('minAge')(Number(e.target.value) || undefined)} /></label>
+          <label className="field"><span className="field-l">최대 나이</span><input type="number" value={p.maxAge ?? ''} onChange={(e) => set('maxAge')(Number(e.target.value) || undefined)} /></label>
+        </div>
+      )}
+      <Alert kind="error">{error}</Alert>
+      <div className="row"><button className="btn" disabled={busy} onClick={save}>저장</button><button className="btn ghost" onClick={onDone}>취소</button></div>
+    </div>
+  );
+}
+
+interface RosterApp { id: string; participantName: string; trackIds: string[]; status: string; certificateId?: string; participant: { kind: string } }
+
+function Roster({ programId, onBack }: { programId: string; onBack(): void }) {
+  const { path } = useApp();
+  const { data, reload } = useLoad<{ program: Program; sessions: ClassSession[]; applications: RosterApp[]; attendance: Attendance[] }>('programRoster', { programId }, [programId]);
+  const [form, setForm] = useState({ date: '', trackId: '', title: '' });
+  const [period, setPeriod] = useState('');
+  const { run, busy, error } = useAction();
+  if (!data) return <p>불러오는 중…</p>;
+  const { program: p, sessions, applications, attendance } = data;
+  const isPresent = (s: string, a: string) => attendance.some((x) => x.sessionId === s && x.applicationId === a && x.present);
+  const inSession = (s: ClassSession, a: RosterApp) => !s.trackId || a.trackIds.includes(s.trackId);
+  const trackName = (id?: string) => p.tracks.find((t) => t.id === id)?.name.ko ?? '';
+  const defaultPeriod = sessions.length ? `${sessions[0].date.replace(/-/g, '.')} ~ ${sessions[sessions.length - 1].date.replace(/-/g, '.')}` : '';
+  return (
+    <div>
+      <button className="linklike" onClick={onBack}>← 목록</button>
+      <h2 className="h3">{p.title.ko} · 회차·출석·수료</h2>
+      <div className="row wrap">
+        <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} aria-label="날짜" />
+        {p.tracks.length > 0 && (
+          <select value={form.trackId} onChange={(e) => setForm({ ...form, trackId: e.target.value })} aria-label="반">
+            <option value="">전체</option>
+            {p.tracks.map((t) => <option key={t.id} value={t.id}>{t.name.ko}</option>)}
+          </select>
+        )}
+        <input placeholder="회차 메모 (선택)" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        <button className="btn" disabled={busy || !form.date} onClick={() => run(() => call('addSession', { programId: p.id, ...form })).then((r) => { if (r) { setForm({ ...form, date: '', title: '' }); reload(); } })}>회차 추가</button>
+      </div>
+      <Alert kind="error">{error}</Alert>
+      {applications.length === 0 ? <Empty>승인된 참여자가 없어요. 신청 관리에서 먼저 승인해 주세요.</Empty> : sessions.length === 0 ? <Empty>회차를 추가하면 출석을 체크할 수 있어요.</Empty> : (
+        <div className="scroll">
+          <table className="att">
+            <thead>
+              <tr>
+                <th>참여자</th>
+                {sessions.map((s) => (
+                  <th key={s.id}>
+                    {s.date.slice(5).replace('-', '/')}{s.trackId && <small>{trackName(s.trackId)}</small>}
+                    <button className="x" title="회차 삭제" aria-label="회차 삭제" onClick={() => run(() => call('deleteSession', { id: s.id })).then(reload)}>×</button>
+                  </th>
+                ))}
+                <th>출석</th>
+              </tr>
+            </thead>
+            <tbody>
+              {applications.map((a) => (
+                <tr key={a.id}>
+                  <th scope="row">{a.participantName}{a.participant.kind === 'child' && <small>자녀</small>}</th>
+                  {sessions.map((s) => (
+                    <td key={s.id}>
+                      {inSession(s, a) ? (
+                        <input type="checkbox" aria-label={`${a.participantName} ${s.date} 출석`} checked={isPresent(s.id, a.id)} onChange={(e) => run(() => call('setAttendance', { sessionId: s.id, applicationId: a.id, present: e.target.checked })).then(reload)} />
+                      ) : <span className="muted">–</span>}
+                    </td>
+                  ))}
+                  <td className="num">{sessions.filter((s) => isPresent(s.id, a.id)).length}/{sessions.filter((s) => inSession(s, a)).length}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {applications.length > 0 && (
+        <section className="panel">
+          <h3 className="h4">수료 처리·수료증 발급</h3>
+          <label className="field"><span className="field-l">수료증에 적을 교육 기간</span><input placeholder={defaultPeriod || '예: 2026.12.15 ~ 2027.02.23'} value={period} onChange={(e) => setPeriod(e.target.value)} /></label>
+          <ul className="plain">
+            {applications.map((a) => (
+              <li key={a.id} className="row between">
+                <span>{a.participantName} {a.status === 'completed' && <b className="badge st-completed">수료</b>}</span>
+                {a.certificateId ? (
+                  <Link className="btn ghost" to={path(`/certificate/${a.certificateId}`)}>수료증 보기·인쇄</Link>
+                ) : (
+                  <button className="btn ghost" disabled={busy} onClick={() => run(() => call('issueCertificate', { applicationId: a.id, period: period || defaultPeriod })).then(reload)}>수료 처리·발급</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

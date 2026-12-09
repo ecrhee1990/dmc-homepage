@@ -1,0 +1,126 @@
+import { useState } from 'react';
+import type { Child, L10n, PublicMember, VolunteerLog } from '../../shared/types';
+import { useApp } from '../App';
+import { call } from '../api';
+import { Alert, AppStatusBadge, Empty, useAction, useLoad } from '../components/ui';
+import { fmtDate } from '../i18n';
+import { phoneFmt } from './Admin';
+
+export const TAGS: Record<string, string> = {
+  korean_student: '한국어 수강생', parent: '학부모', volunteer: '자원봉사자', senior: '어르신',
+  intl_student: '유학생', partner: '협력기관', staff_note: '특이사항',
+};
+const ROLE: Record<string, string> = { member: '일반 회원', staff: '담당자', super: '최고관리자' };
+const VS: Record<string, string> = { none: '미인증', preview: '미리보기 확인', real: '인증' };
+
+type Row = PublicMember & { applications: number };
+
+export default function AdminMembers() {
+  const [f, setF] = useState({ q: '', tag: '', role: '' });
+  const { data, reload } = useLoad<Row[]>('adminMembers', f, [f.q, f.tag, f.role]);
+  const [open, setOpen] = useState<string | null>(null);
+  if (open) return <MemberDetail id={open} onBack={() => { setOpen(null); reload(); }} />;
+  return (
+    <div>
+      <div className="filters">
+        <input type="search" placeholder="이름·아이디·전화·위챗·이메일" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
+        <select value={f.tag} onChange={(e) => setF({ ...f, tag: e.target.value })} aria-label="분류">
+          <option value="">모든 분류</option>
+          {Object.entries(TAGS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} aria-label="권한">
+          <option value="">모든 권한</option>
+          {Object.entries(ROLE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+      </div>
+      {!data ? <p>불러오는 중…</p> : data.length === 0 ? <Empty>해당하는 회원이 없어요.</Empty> : (
+        <>
+          <p className="muted small">{data.length}명</p>
+          <table className="stack list">
+            <thead><tr><th>이름</th><th>아이디</th><th>전화</th><th>분류</th><th>신청</th><th>가입일</th></tr></thead>
+            <tbody>
+              {data.map((m) => (
+                <tr key={m.id} onClick={() => setOpen(m.id)} className="clickable">
+                  <td><button className="linklike" onClick={() => setOpen(m.id)}>{m.name}</button>{m.role !== 'member' && <small className="badge">{ROLE[m.role]}</small>}</td>
+                  <td>{m.username}</td>
+                  <td className="nowrap">{phoneFmt(m.phone)}</td>
+                  <td>{m.tags.map((t) => TAGS[t] ?? t).join(', ')}</td>
+                  <td className="num">{m.applications}</td>
+                  <td className="nowrap">{fmtDate(m.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
+  );
+}
+
+interface Detail {
+  member: PublicMember; children: Child[]; volunteers: VolunteerLog[];
+  applications: { id: string; programTitle: L10n; status: string; participantName: string; createdAt: string }[];
+}
+
+function MemberDetail({ id, onBack }: { id: string; onBack(): void }) {
+  const { me } = useApp();
+  const { data, reload } = useLoad<Detail>('adminMember', { id }, [id]);
+  const [memo, setMemo] = useState<string | null>(null);
+  const [temp, setTemp] = useState('');
+  const { run, busy, error } = useAction();
+  if (!data) return <p>불러오는 중…</p>;
+  const m = data.member;
+  const toggle = (tag: string) => {
+    const tags = m.tags.includes(tag) ? m.tags.filter((x) => x !== tag) : [...m.tags, tag];
+    run(() => call('setMemberTags', { id, tags })).then(reload);
+  };
+  return (
+    <div>
+      <button className="linklike" onClick={onBack}>← 회원 목록</button>
+      <h2 className="h3">{m.name} <small className="muted">{m.username}</small></h2>
+      <dl className="meta">
+        <dt>휴대전화</dt><dd>{phoneFmt(m.phone)} · {VS[m.phoneVerified]}</dd>
+        <dt>이메일</dt><dd>{m.email ? `${m.email} · ${VS[m.emailVerified]}` : '없음'}</dd>
+        <dt>위챗 ID</dt><dd>{m.wechatId || '없음'}</dd>
+        <dt>한국어 수준</dt><dd>{m.koreanLevel ?? '미입력'}</dd>
+        <dt>안내 언어</dt><dd>{m.preferredLang === 'zh' ? '中文' : '한국어'}</dd>
+        <dt>동의</dt><dd>개인정보 {fmtDate(m.consents.privacyAt)} · 사진 게시 {m.consents.photo ? '동의' : '비동의'}</dd>
+        <dt>가입일</dt><dd>{fmtDate(m.createdAt)}</dd>
+      </dl>
+      <fieldset className="tags">
+        <legend>분류 (여러 개 선택 가능)</legend>
+        {Object.entries(TAGS).map(([k, v]) => (
+          <label key={k} className={`chip-check ${m.tags.includes(k) ? 'on' : ''}`}>
+            <input type="checkbox" checked={m.tags.includes(k)} onChange={() => toggle(k)} disabled={busy} />{v}
+          </label>
+        ))}
+      </fieldset>
+      <label className="field"><span className="field-l">관리자 메모 (회원에게 보이지 않아요)</span>
+        <textarea rows={2} value={memo ?? m.adminMemo ?? ''} onChange={(e) => setMemo(e.target.value)} />
+      </label>
+      {memo !== null && <button className="btn ghost" onClick={() => run(() => call('setMemberTags', { id, tags: m.tags, adminMemo: memo })).then(() => { setMemo(null); reload(); })}>메모 저장</button>}
+
+      {data.children.length > 0 && (<><h3 className="h4">자녀</h3><ul className="plain">{data.children.map((c) => <li key={c.id}>{c.name} · {c.birthYear}년생 · {c.relation}</li>)}</ul></>)}
+      <h3 className="h4">신청 내역</h3>
+      {data.applications.length === 0 ? <Empty>신청 내역이 없어요.</Empty> : (
+        <ul className="plain">{data.applications.map((a) => <li key={a.id}>{fmtDate(a.createdAt)} · {a.programTitle.ko} · {a.participantName} <AppStatusBadge status={a.status} /></li>)}</ul>
+      )}
+      {data.volunteers.length > 0 && (<><h3 className="h4">자원봉사</h3><ul className="plain">{data.volunteers.map((v) => <li key={v.id}>{fmtDate(v.date)} · {v.content} · {v.hours}시간</li>)}</ul></>)}
+
+      {me?.role === 'super' && (
+        <section className="panel">
+          <h3 className="h4">최고관리자 전용</h3>
+          <label className="field"><span className="field-l">권한</span>
+            <select value={m.role} onChange={(e) => run(() => call('setRole', { id, role: e.target.value })).then(reload)}>
+              {Object.entries(ROLE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+          <p className="muted small">담당자: 신청 승인, 출석·수료, 회원 분류, 자원봉사, 보고서, 게시글·사진 관리. 최고관리자: 여기에 더해 권한 변경, 비밀번호 초기화, 센터 연락처·수료증 설정.</p>
+          <button className="btn ghost" disabled={busy} onClick={() => run(() => call<{ tempPassword: string }>('adminResetPassword', { id })).then((r) => r && setTemp(r.tempPassword))}>임시 비밀번호 발급</button>
+          {temp && <Alert kind="ok">임시 비밀번호: <b>{temp}</b> · 회원에게 직접 전달하고 로그인 후 바꾸도록 안내해 주세요.</Alert>}
+        </section>
+      )}
+      <Alert kind="error">{error}</Alert>
+    </div>
+  );
+}

@@ -1,0 +1,1254 @@
+// Business rules for the whole site. The server runs these with the signed-in member taken from an
+// HTTP-only session cookie, so permissions are enforced server-side. The browser preview runs the
+// same code against test data in localStorage.
+import type {
+  Accounting, AcctBank, AcctFile, AcctPurchase,
+  AppStatus, Application, Certificate, Child, DB, L10n, Member, Photo, Post, Program, PublicMember,
+  Role, Settings, SiteInfo, VerifyState, VolunteerLog,
+} from './types';
+import { seed } from './seed';
+import { blogFeedUrl, isBlogId, parseNaverRss, type BlogItem } from './blog';
+
+export interface Env {
+  mode: 'preview' | 'live';
+  smsConfigured: boolean;
+  emailConfigured: boolean;
+  hash(pw: string): Promise<string>;
+  verify(pw: string, hash: string): Promise<boolean>;
+  randomId(): string;
+  randomCode(): string;
+  sendSms?(phone: string, text: string): Promise<boolean>;
+  sendEmail?(to: string, subject: string, text: string): Promise<boolean>;
+  /** Store an uploaded image (data URL) and return the URL to show. */
+  saveUpload(dataUrl: string): Promise<string>;
+  /** Store a private file (receipts) that only 최고관리자 can open; returns a reference. */
+  savePrivate?(dataUrl: string): Promise<string>;
+  /** Fetch a public text resource (server only; the preview has none). */
+  fetchText?(url: string): Promise<string>;
+  now(): number;
+}
+
+export class AppError extends Error {
+  constructor(public code: string, public status = 400) {
+    super(code);
+  }
+}
+
+export interface Ctx {
+  db: DB;
+  env: Env;
+  actor: Member | null;
+  token?: string;
+}
+
+type Level = 'public' | 'member' | 'staff' | 'super';
+interface Handler {
+  level: Level;
+  write?: boolean;
+  fn: (c: Ctx, a: any) => unknown | Promise<unknown>;
+}
+
+const SESSION_MS = 1000 * 60 * 60 * 24 * 14;
+const CODE_MS = 1000 * 60 * 5;
+const iso = (env: Env) => new Date(env.now()).toISOString();
+
+// ---------- validation helpers ----------
+export const normPhone = (p: string) => String(p ?? '').replace(/\D/g, '');
+export const isKoreanMobile = (p: string) => /^01[016789]\d{7,8}$/.test(normPhone(p));
+const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const isUsername = (u: string) => /^[a-z0-9_]{4,20}$/.test(u);
+const isPassword = (p: string) => typeof p === 'string' && p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
+const isHangulName = (n: string) => /^[가-힣\s]{1,20}$/.test(n.trim());
+const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? '');
+const str = (v: unknown, max = 2000) => String(v ?? '').slice(0, max).trim();
+/** Add blog posts not seen before. Posts already here are left as staff edited them. */
+export function mergeBlogItems(db: DB, items: BlogItem[], env: Env) {
+  const have = new Set(db.posts.map((p) => p.externalId).filter(Boolean));
+  const ignored = new Set(db.settings.blogIgnored ?? []);
+  let added = 0;
+  for (const it of items) {
+    if (have.has(it.id) || ignored.has(it.id)) continue;
+    db.posts.push({
+      id: env.randomId(), type: 'blog', title: { ko: it.title, zh: '' }, body: { ko: it.summary, zh: '' },
+      photoIds: [], published: true, createdAt: it.date, updatedAt: iso(env), externalUrl: it.link, externalId: it.id,
+    });
+    added += 1;
+  }
+  db.settings.blogSyncedAt = iso(env);
+  return { added, seen: items.length };
+}
+
+export const COUNSEL_TOPICS = ['stay', 'daily', 'school', 'work', 'family', 'other'];
+export const CONTACT_METHODS = ['phone', 'wechat', 'kakao', 'email'];
+
+const l10n = (v: any, max = 20000): L10n => ({ ko: str(v?.ko, max), zh: str(v?.zh, max) });
+
+export function strip(m: Member): PublicMember {
+  const { passwordHash: _ph, ...rest } = m;
+  return rest;
+}
+
+function need<T>(v: T | undefined | null, code = 'not_found', status = 404): T {
+  if (v === undefined || v === null) throw new AppError(code, status);
+  return v;
+}
+
+function participantName(db: DB, a: Application) {
+  if (a.participant.kind === 'child') {
+    const childId = a.participant.childId;
+    return db.children.find((c) => c.id === childId)?.name ?? '';
+  }
+  return db.members.find((m) => m.id === a.memberId)?.name ?? '';
+}
+const participantKey = (a: Application) =>
+  a.participant.kind === 'child' ? `c:${a.participant.childId}` : `m:${a.memberId}`;
+
+function verifiedState(env: Env, channel: 'sms' | 'email'): VerifyState {
+  return (channel === 'sms' ? env.smsConfigured : env.emailConfigured) ? 'real' : 'preview';
+}
+
+// ---------- verification codes ----------
+async function sendCode(c: Ctx, purpose: string, target: string, channel: 'sms' | 'email') {
+  const { db, env } = c;
+  const key = `${purpose}:${target}`;
+  const existing = db.codes.find((x) => x.key === key);
+  if (existing && existing.expires - CODE_MS + 30_000 > env.now()) throw new AppError('code_too_soon', 429);
+  const configured = channel === 'sms' ? env.smsConfigured : env.emailConfigured;
+  if (!configured && env.mode !== 'preview') throw new AppError(channel === 'sms' ? 'sms_not_configured' : 'email_not_configured', 503);
+  const code = env.randomCode();
+  db.codes = db.codes.filter((x) => x.key !== key);
+  db.codes.push({ key, code, expires: env.now() + CODE_MS, tries: 0 });
+  if (configured) {
+    const text = `[다문화행복센터/多文化幸福中心] 인증번호 验证码: ${code}`;
+    const ok = channel === 'sms' ? await env.sendSms!(target, text) : await env.sendEmail!(target, '인증번호 / 验证码', text);
+    if (!ok) throw new AppError('send_failed', 502);
+    return { sent: true as const };
+  }
+  // Preview: nothing was sent. The code is shown on screen and the result is marked as a preview check.
+  return { sent: false as const, previewCode: code };
+}
+
+function checkCode(c: Ctx, purpose: string, target: string, code: string) {
+  const key = `${purpose}:${target}`;
+  const rec = c.db.codes.find((x) => x.key === key);
+  if (!rec || rec.expires < c.env.now()) throw new AppError('code_expired');
+  rec.tries += 1;
+  if (rec.tries > 5) {
+    c.db.codes = c.db.codes.filter((x) => x !== rec);
+    throw new AppError('code_expired');
+  }
+  if (rec.code !== String(code ?? '').trim()) throw new AppError('code_wrong');
+  c.db.codes = c.db.codes.filter((x) => x !== rec);
+}
+
+function newSession(c: Ctx, memberId: string) {
+  const token = c.env.randomId() + c.env.randomId();
+  c.db.authSessions.push({ id: token, memberId, expires: c.env.now() + SESSION_MS });
+  return token;
+}
+
+export function resolveActor(db: DB, env: Env, token?: string | null): Member | null {
+  if (!token) return null;
+  const s = db.authSessions.find((x) => x.id === token && x.expires > env.now());
+  return s ? db.members.find((m) => m.id === s.memberId) ?? null : null;
+}
+
+function notify(c: Ctx, memberId: string, message: L10n) {
+  const member = c.db.members.find((m) => m.id === memberId);
+  const notice = {
+    id: c.env.randomId(), memberId, message, createdAt: iso(c.env), read: false,
+    sms: (c.env.smsConfigured ? 'sent' : 'not_configured') as 'sent' | 'not_configured' | 'failed',
+  };
+  c.db.notices.push(notice);
+  if (c.env.smsConfigured && member) {
+    c.env.sendSms!(member.phone, `[다문화행복센터] ${message[member.preferredLang] || message.ko}`)
+      .then((ok) => { if (!ok) notice.sms = 'failed'; })
+      .catch(() => { notice.sms = 'failed'; });
+  }
+}
+
+const STATUS_TEXT: Record<AppStatus, L10n> = {
+  pending: { ko: '승인 대기', zh: '待审核' },
+  approved: { ko: '승인', zh: '已通过' },
+  waitlist: { ko: '대기자', zh: '候补' },
+  rejected: { ko: '반려', zh: '未通过' },
+  cancelled: { ko: '신청 취소', zh: '已取消' },
+  completed: { ko: '수료', zh: '已结业' },
+};
+
+function appView(db: DB, a: Application) {
+  const p = db.programs.find((x) => x.id === a.programId);
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10); // Korea date
+  const sessions = db.sessions.filter((s) => s.programId === a.programId && s.date <= today && (!s.trackId || a.trackIds.includes(s.trackId)));
+  const present = db.attendance.filter((x) => x.applicationId === a.id && x.present).length;
+  const child = a.participant.kind === 'child' ? db.children.find((ch) => a.participant.kind === 'child' && ch.id === a.participant.childId) : undefined;
+  return {
+    ...a,
+    programTitle: p?.title ?? { ko: '', zh: '' },
+    trackNames: (p?.tracks ?? []).filter((t) => a.trackIds.includes(t.id)).map((t) => t.name),
+    participantName: participantName(db, a),
+    child,
+    attended: present,
+    sessionsHeld: sessions.length,
+    certificateId: db.certificates.find((x) => x.applicationId === a.id)?.id,
+    accessInfo: ['pending', 'approved'].includes(a.status) ? p?.accessInfo : undefined,
+  };
+}
+
+function siteSettings(s: Settings) {
+  const { sealImage: _seal, blogIgnored: _ig, accountingUrl: _au, accountingSheetUrl: _as, ...rest } = s;
+  return rest;
+}
+
+function cleanProgram(a: any, existing?: Program): Program {
+  const status = ['hidden', 'intro', 'recruiting', 'ongoing', 'closed'].includes(a.status) ? a.status : 'intro';
+  const category = ['korean', 'family', 'senior', 'exchange'].includes(a.category) ? a.category : 'korean';
+  const id = existing?.id ?? (str(a.id, 40).toLowerCase().replace(/[^a-z0-9-]/g, '') || `p-${Date.now().toString(36)}`);
+  return {
+    id,
+    category,
+    status,
+    order: Number(a.order) || 99,
+    mode: a.mode === 'online' ? 'online' : 'onsite',
+    title: l10n(a.title, 200),
+    summary: l10n(a.summary, 500),
+    description: l10n(a.description),
+    target: l10n(a.target, 300),
+    schedule: l10n(a.schedule, 500),
+    place: l10n(a.place, 300),
+    cost: l10n(a.cost, 300),
+    howToApply: l10n(a.howToApply),
+    applyLabel: a.applyLabel?.ko || a.applyLabel?.zh ? l10n(a.applyLabel, 60) : undefined,
+    accessInfo: a.accessInfo?.ko || a.accessInfo?.zh ? l10n(a.accessInfo, 2000) : undefined,
+    tracks: Array.isArray(a.tracks)
+      ? a.tracks.slice(0, 10).map((t: any, i: number) => ({
+          id: str(t.id, 40).replace(/[^a-z0-9-]/gi, '') || `t${i + 1}`,
+          name: l10n(t.name, 100),
+          schedule: l10n(t.schedule, 300),
+          startDate: isDate(t.startDate) ? t.startDate : undefined,
+        }))
+      : [],
+    guardianRequired: !!a.guardianRequired,
+    minAge: a.minAge ? Number(a.minAge) : undefined,
+    maxAge: a.maxAge ? Number(a.maxAge) : undefined,
+  };
+}
+
+// ---------- handlers ----------
+// ---------- accounting helpers ----------
+function acctOf(db: DB): Accounting {
+  if (!db.acct) db.acct = { purchases: [], bank: [], voided: [], audit: [], notes: [] };
+  return db.acct;
+}
+const money = (v: unknown) => Math.max(0, Math.round(Number(v) || 0));
+const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
+function audit(c: Ctx, detail: string) {
+  const A = acctOf(c.db);
+  A.audit.unshift({ id: c.env.randomId(), at: iso(c.env), actor: c.actor?.name ?? '', detail });
+  if (A.audit.length > 2000) A.audit.length = 2000;
+}
+async function storeFile(c: Ctx, dataUrl: string, name: string): Promise<AcctFile> {
+  const m = /^data:(image\/(?:jpeg|png|webp|gif)|application\/pdf);base64,/.exec(dataUrl);
+  if (!m) throw new AppError('bad_file');
+  const size = Math.floor(((dataUrl.length - m[0].length) * 3) / 4);
+  if (size > 10 * 1024 * 1024) throw new AppError('file_too_large', 413);
+  const url = c.env.savePrivate ? await c.env.savePrivate(dataUrl) : dataUrl;
+  return { id: c.env.randomId(), name: str(name, 200), url, size, type: m[1] };
+}
+/** Keep the files already on the record that the editor still lists, and store new ones (sent as dataUrl). */
+async function keepFiles(c: Ctx, list: unknown, existing: AcctFile[] = []) {
+  const out: AcctFile[] = [];
+  for (const f of Array.isArray(list) ? list : []) {
+    const old = existing.find((x) => x.id === f?.id);
+    if (old) out.push(old);
+    else if (typeof f?.dataUrl === 'string') out.push(await storeFile(c, f.dataUrl, f.name));
+  }
+  return out;
+}
+
+export const handlers: Record<string, Handler> = {
+  // ----- public -----
+  getSite: {
+    level: 'public',
+    fn: ({ db, env }): SiteInfo => ({
+      mode: env.mode,
+      smsConfigured: env.smsConfigured,
+      emailConfigured: env.emailConfigured,
+      settings: siteSettings(db.settings),
+      // accessInfo (Zoom number, password) never goes out with public data.
+      programs: db.programs.filter((p) => p.status !== 'hidden').sort((a, b) => a.order - b.order).map(({ accessInfo: _ai, ...rest }) => rest),
+      posts: db.posts.filter((p) => p.published).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      photos: db.photos.filter((p) => p.public).sort((a, b) => a.order - b.order),
+    }),
+  },
+  me: {
+    level: 'public',
+    fn: ({ actor }) => (actor ? strip(actor) : null),
+  },
+  register: {
+    level: 'public',
+    write: true,
+    fn: async (c, a) => {
+      const { db, env } = c;
+      const username = str(a.username, 40).toLowerCase();
+      const phone = normPhone(a.phone);
+      const email = str(a.email, 200).toLowerCase();
+      if (!isUsername(username)) throw new AppError('bad_username');
+      if (!isPassword(a.password)) throw new AppError('bad_password');
+      if (!isHangulName(str(a.name))) throw new AppError('bad_name');
+      if (!isKoreanMobile(phone)) throw new AppError('bad_phone');
+      if (email && !isEmail(email)) throw new AppError('bad_email');
+      if (!a.consentPrivacy) throw new AppError('consent_required');
+      if (!a.over14) throw new AppError('over14_required');
+      if (db.members.some((m) => m.username === username)) throw new AppError('username_taken', 409);
+      let phoneVerified: VerifyState = 'none';
+      if (a.phoneCode) {
+        checkCode(c, 'phone', phone, a.phoneCode);
+        phoneVerified = verifiedState(env, 'sms');
+      }
+      const t = iso(env);
+      const m: Member = {
+        id: env.randomId(),
+        username,
+        passwordHash: await env.hash(a.password),
+        name: str(a.name, 20),
+        phone,
+        phoneVerified,
+        email: email || undefined,
+        emailVerified: 'none',
+        wechatId: str(a.wechatId, 60) || undefined,
+        koreanLevel: ['none', 'beginner', 'intermediate', 'advanced'].includes(a.koreanLevel) ? a.koreanLevel : undefined,
+        preferredLang: a.lang === 'zh' ? 'zh' : 'ko',
+        role: 'member',
+        tags: [],
+        consents: { privacyAt: t, photo: !!a.consentPhoto, photoAt: t },
+        createdAt: t,
+      };
+      db.members.push(m);
+      return { token: newSession(c, m.id), member: strip(m) };
+    },
+  },
+  login: {
+    level: 'public',
+    write: true,
+    fn: async (c, a) => {
+      const m = c.db.members.find((x) => x.username === str(a.username, 40).toLowerCase());
+      if (!m || !(await c.env.verify(String(a.password ?? ''), m.passwordHash))) throw new AppError('login_failed', 401);
+      return { token: newSession(c, m.id), member: strip(m) };
+    },
+  },
+  logout: {
+    level: 'public',
+    write: true,
+    fn: (c) => {
+      c.db.authSessions = c.db.authSessions.filter((s) => s.id !== c.token);
+      return { ok: true };
+    },
+  },
+  checkUsername: {
+    level: 'public',
+    fn: ({ db }, a) => ({ available: !db.members.some((m) => m.username === str(a.username, 40).toLowerCase()) }),
+  },
+  sendPhoneCode: {
+    level: 'public',
+    write: true,
+    fn: (c, a) => {
+      const phone = normPhone(a.phone);
+      if (!isKoreanMobile(phone)) throw new AppError('bad_phone');
+      return sendCode(c, 'phone', phone, 'sms');
+    },
+  },
+  sendRecoveryCode: {
+    level: 'public',
+    write: true,
+    fn: (c, a) => {
+      const phone = normPhone(a.phone);
+      if (!isKoreanMobile(phone)) throw new AppError('bad_phone');
+      if (!c.env.smsConfigured && c.env.mode !== 'preview') throw new AppError('recovery_unavailable', 503);
+      return sendCode(c, 'recover', phone, 'sms');
+    },
+  },
+  findUsername: {
+    level: 'public',
+    write: true,
+    fn: (c, a) => {
+      const phone = normPhone(a.phone);
+      checkCode(c, 'recover', phone, a.code);
+      // Issue a short-lived reset code so the same check can be used to reset a password.
+      const ticket = c.env.randomId();
+      c.db.codes.push({ key: `reset:${phone}`, code: ticket, expires: c.env.now() + CODE_MS, tries: 0 });
+      return {
+        usernames: c.db.members.filter((m) => m.phone === phone).map((m) => m.username),
+        ticket,
+      };
+    },
+  },
+  resetPassword: {
+    level: 'public',
+    write: true,
+    fn: async (c, a) => {
+      const phone = normPhone(a.phone);
+      checkCode(c, 'reset', phone, a.ticket);
+      const m = c.db.members.find((x) => x.username === str(a.username, 40).toLowerCase() && x.phone === phone);
+      if (!m) throw new AppError('not_found', 404);
+      if (!isPassword(a.newPassword)) throw new AppError('bad_password');
+      m.passwordHash = await c.env.hash(a.newPassword);
+      c.db.authSessions = c.db.authSessions.filter((s) => s.memberId !== m.id);
+      return { ok: true };
+    },
+  },
+  submitInquiry: {
+    level: 'public',
+    write: true,
+    fn: (c, a) => {
+      if (!a.consentPrivacy) throw new AppError('consent_required');
+      const name = str(a.name, 60);
+      const contact = str(a.contact, 120);
+      const message = str(a.message, 3000);
+      if (!name || !contact || !message) throw new AppError('required_missing');
+      c.db.inquiries.push({
+        id: c.env.randomId(), name, contact, organization: str(a.organization, 120) || undefined,
+        message, createdAt: iso(c.env), handled: false, memberId: c.actor?.id, kind: 'inquiry',
+      });
+      return { ok: true };
+    },
+  },
+  submitCounsel: {
+    level: 'public',
+    write: true,
+    fn: (c, a) => {
+      if (!a.consentPrivacy) throw new AppError('consent_required');
+      const name = str(a.name, 60);
+      const contact = str(a.contact, 120);
+      const message = str(a.message, 3000);
+      const topic = COUNSEL_TOPICS.includes(a.topic) ? a.topic : '';
+      const method = CONTACT_METHODS.includes(a.contactMethod) ? a.contactMethod : '';
+      if (!name || !contact || !message || !topic || !method) throw new AppError('required_missing');
+      c.db.inquiries.push({
+        id: c.env.randomId(), name, contact, message, createdAt: iso(c.env), handled: false,
+        memberId: c.actor?.id, kind: 'counsel', topic, contactMethod: method,
+        lang: a.lang === 'zh' ? 'zh' : 'ko', preferredTime: str(a.preferredTime, 120) || undefined,
+      });
+      return { ok: true };
+    },
+  },
+
+  // ----- members -----
+  updateProfile: {
+    level: 'member',
+    write: true,
+    fn: async (c, a) => {
+      const m = c.actor!;
+      if (a.name !== undefined) {
+        if (!isHangulName(str(a.name))) throw new AppError('bad_name');
+        m.name = str(a.name, 20);
+      }
+      if (a.email !== undefined) {
+        const email = str(a.email, 200).toLowerCase();
+        if (email && !isEmail(email)) throw new AppError('bad_email');
+        if (email !== (m.email ?? '')) m.emailVerified = 'none';
+        m.email = email || undefined;
+      }
+      if (a.wechatId !== undefined) m.wechatId = str(a.wechatId, 60) || undefined;
+      if (a.koreanLevel !== undefined) m.koreanLevel = a.koreanLevel || undefined;
+      if (a.lang === 'ko' || a.lang === 'zh') m.preferredLang = a.lang;
+      if (a.consentPhoto !== undefined) {
+        m.consents.photo = !!a.consentPhoto;
+        m.consents.photoAt = iso(c.env);
+      }
+      if (a.newPassword) {
+        if (!(await c.env.verify(String(a.currentPassword ?? ''), m.passwordHash))) throw new AppError('login_failed', 401);
+        if (!isPassword(a.newPassword)) throw new AppError('bad_password');
+        m.passwordHash = await c.env.hash(a.newPassword);
+      }
+      return strip(m);
+    },
+  },
+  sendMyPhoneCode: {
+    level: 'member',
+    write: true,
+    fn: (c) => sendCode(c, 'phone', c.actor!.phone, 'sms'),
+  },
+  verifyMyPhone: {
+    level: 'member',
+    write: true,
+    fn: (c, a) => {
+      checkCode(c, 'phone', c.actor!.phone, a.code);
+      c.actor!.phoneVerified = verifiedState(c.env, 'sms');
+      return strip(c.actor!);
+    },
+  },
+  sendEmailCode: {
+    level: 'member',
+    write: true,
+    fn: (c) => {
+      const email = c.actor!.email;
+      if (!email) throw new AppError('bad_email');
+      return sendCode(c, 'email', email, 'email');
+    },
+  },
+  verifyEmail: {
+    level: 'member',
+    write: true,
+    fn: (c, a) => {
+      checkCode(c, 'email', c.actor!.email ?? '', a.code);
+      c.actor!.emailVerified = verifiedState(c.env, 'email');
+      return strip(c.actor!);
+    },
+  },
+  myChildren: {
+    level: 'member',
+    fn: ({ db, actor }) => db.children.filter((ch) => ch.guardianId === actor!.id),
+  },
+  apply: {
+    level: 'member',
+    write: true,
+    fn: (c, a) => {
+      const { db, env, actor } = c;
+      const p = need(db.programs.find((x) => x.id === a.programId && x.status !== 'hidden'));
+      if (p.status !== 'recruiting') throw new AppError('not_recruiting');
+      if (!a.consentPrivacy) throw new AppError('consent_required');
+      const trackIds: string[] = Array.isArray(a.trackIds) ? a.trackIds.map(String) : [];
+      if (p.tracks.length) {
+        if (!trackIds.length || trackIds.some((t) => !p.tracks.some((x) => x.id === t))) throw new AppError('track_required');
+      }
+      let participant: Application['participant'] = { kind: 'self' };
+      if (a.participant?.kind === 'child' || a.participant?.kind === 'newChild' || p.guardianRequired) {
+        if (!a.consentGuardian) throw new AppError('guardian_consent_required');
+        let child: Child | undefined;
+        if (a.participant?.kind === 'child') {
+          child = db.children.find((ch) => ch.id === a.participant.childId && ch.guardianId === actor!.id);
+          if (!child) throw new AppError('child_required');
+        } else if (a.participant?.kind === 'newChild') {
+          const name = str(a.participant.name, 30);
+          const birthYear = Number(a.participant.birthYear);
+          if (!name) throw new AppError('child_required');
+          if (!(birthYear > 1990 && birthYear <= new Date(env.now()).getFullYear())) throw new AppError('bad_birth_year');
+          child = { id: env.randomId(), guardianId: actor!.id, name, birthYear, relation: str(a.participant.relation, 20) };
+          db.children.push(child);
+        } else throw new AppError('child_required');
+        const age = new Date(env.now()).getFullYear() - child.birthYear;
+        if ((p.minAge && age < p.minAge) || (p.maxAge && age > p.maxAge)) throw new AppError('age_out_of_range');
+        participant = { kind: 'child', childId: child.id };
+      }
+      const dup = db.applications.find(
+        (x) => x.programId === p.id && x.memberId === actor!.id &&
+          ['pending', 'approved', 'waitlist'].includes(x.status) &&
+          participantKey(x) === participantKey({ ...x, participant, memberId: actor!.id }),
+      );
+      if (dup) throw new AppError('already_applied', 409);
+      const t = iso(env);
+      const app: Application = {
+        id: env.randomId(), programId: p.id, memberId: actor!.id, participant, trackIds,
+        memo: str(a.memo, 1000), status: 'pending',
+        consents: { privacyAt: t, photo: !!a.consentPhoto, guardianAt: participant.kind === 'child' ? t : undefined },
+        createdAt: t, updatedAt: t,
+      };
+      db.applications.push(app);
+      if (p.category === 'korean' && !actor!.tags.includes('korean_student')) actor!.tags.push('korean_student');
+      if (participant.kind === 'child' && !actor!.tags.includes('parent')) actor!.tags.push('parent');
+      return appView(db, app);
+    },
+  },
+  cancelApplication: {
+    level: 'member',
+    write: true,
+    fn: ({ db, env, actor }, a) => {
+      const app = need(db.applications.find((x) => x.id === a.id && x.memberId === actor!.id));
+      if (!['pending', 'waitlist', 'approved'].includes(app.status)) throw new AppError('cannot_cancel');
+      app.status = 'cancelled';
+      app.updatedAt = iso(env);
+      return appView(db, app);
+    },
+  },
+  myPage: {
+    level: 'member',
+    fn: ({ db, actor }) => {
+      const apps = db.applications.filter((x) => x.memberId === actor!.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const history = db.attendance
+        .filter((x) => x.present && apps.some((a) => a.id === x.applicationId))
+        .map((x) => {
+          const s = db.sessions.find((ss) => ss.id === x.sessionId);
+          const app = apps.find((a) => a.id === x.applicationId)!;
+          const p = db.programs.find((pp) => pp.id === app.programId);
+          return { date: s?.date ?? '', programTitle: p?.title, participantName: participantName(db, app) };
+        })
+        .sort((a, b) => b.date.localeCompare(a.date));
+      return {
+        member: strip(actor!),
+        applications: apps.map((a) => appView(db, a)),
+        history,
+        certificates: db.certificates.filter((x) => x.memberId === actor!.id),
+        notices: db.notices.filter((n) => n.memberId === actor!.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30),
+        children: db.children.filter((ch) => ch.guardianId === actor!.id),
+      };
+    },
+  },
+  markNoticesRead: {
+    level: 'member',
+    write: true,
+    fn: ({ db, actor }) => {
+      db.notices.forEach((n) => { if (n.memberId === actor!.id) n.read = true; });
+      return { ok: true };
+    },
+  },
+  getCertificate: {
+    level: 'member',
+    fn: ({ db, actor }, a) => {
+      const cert = need(db.certificates.find((x) => x.id === a.id));
+      if (cert.memberId !== actor!.id && actor!.role === 'member') throw new AppError('forbidden', 403);
+      return {
+        certificate: cert,
+        directorName: db.settings.directorName,
+        directorTitle: db.settings.directorTitle,
+        sealImage: db.settings.sealImage,
+      };
+    },
+  },
+
+  // ----- staff -----
+  adminSummary: {
+    level: 'staff',
+    fn: ({ db }) => ({
+      pending: db.applications.filter((a) => a.status === 'pending').length,
+      members: db.members.length,
+      inquiries: db.inquiries.filter((i) => !i.handled).length,
+      recruiting: db.programs.filter((p) => p.status === 'recruiting').length,
+    }),
+  },
+  adminPrograms: {
+    level: 'staff',
+    fn: ({ db }) => db.programs.slice().sort((a, b) => a.order - b.order),
+  },
+  saveProgram: {
+    level: 'staff',
+    write: true,
+    fn: ({ db }, a) => {
+      const existing = a.existingId ? db.programs.find((p) => p.id === a.existingId) : undefined;
+      if (!existing && db.programs.some((p) => p.id === a.id)) throw new AppError('id_taken', 409);
+      const p = cleanProgram(a, existing);
+      if (!p.title.ko) throw new AppError('required_missing');
+      if (existing) Object.assign(existing, p);
+      else db.programs.push(p);
+      return p;
+    },
+  },
+  setProgramStatus: {
+    level: 'staff',
+    write: true,
+    fn: ({ db }, a) => {
+      const p = need(db.programs.find((x) => x.id === a.id));
+      if (!['hidden', 'intro', 'recruiting', 'ongoing', 'closed'].includes(a.status)) throw new AppError('bad_request');
+      p.status = a.status;
+      return p;
+    },
+  },
+  adminApplications: {
+    level: 'staff',
+    fn: ({ db }, a) => {
+      const q = str(a?.q).toLowerCase();
+      return db.applications
+        .filter((x) => (!a?.programId || x.programId === a.programId) && (!a?.status || x.status === a.status))
+        .map((x) => {
+          const m = db.members.find((mm) => mm.id === x.memberId);
+          return { ...appView(db, x), member: m ? { id: m.id, name: m.name, username: m.username, phone: m.phone, wechatId: m.wechatId, koreanLevel: m.koreanLevel } : null };
+        })
+        .filter((x) => !q || [x.member?.name, x.member?.username, x.member?.phone, x.participantName].some((v) => v?.toLowerCase().includes(q)))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    },
+  },
+  setApplicationStatus: {
+    level: 'staff',
+    write: true,
+    fn: (c, a) => {
+      const { db, env } = c;
+      const app = need(db.applications.find((x) => x.id === a.id));
+      if (!['pending', 'approved', 'waitlist', 'rejected'].includes(a.status)) throw new AppError('bad_request');
+      app.status = a.status;
+      app.statusNote = str(a.note, 500) || undefined;
+      app.updatedAt = iso(env);
+      const p = db.programs.find((x) => x.id === app.programId);
+      const s = STATUS_TEXT[app.status];
+      notify(c, app.memberId, {
+        ko: `‘${p?.title.ko}’ 신청 상태가 [${s.ko}](으)로 바뀌었어요.${app.statusNote ? ` 안내: ${app.statusNote}` : ''}`,
+        zh: `“${p?.title.zh}”的报名状态已变更为【${s.zh}】。${app.statusNote ? ` 说明：${app.statusNote}` : ''}`,
+      });
+      return appView(db, app);
+    },
+  },
+  programRoster: {
+    level: 'staff',
+    fn: ({ db }, a) => {
+      const p = need(db.programs.find((x) => x.id === a.programId));
+      const sessions = db.sessions.filter((s) => s.programId === p.id).sort((x, y) => x.date.localeCompare(y.date));
+      const apps = db.applications
+        .filter((x) => x.programId === p.id && ['approved', 'completed'].includes(x.status))
+        .map((x) => appView(db, x));
+      const attendance = db.attendance.filter((x) => sessions.some((s) => s.id === x.sessionId));
+      return { program: p, sessions, applications: apps, attendance };
+    },
+  },
+  addSession: {
+    level: 'staff',
+    write: true,
+    fn: ({ db, env }, a) => {
+      const p = need(db.programs.find((x) => x.id === a.programId));
+      if (!isDate(a.date)) throw new AppError('bad_date');
+      if (a.trackId && !p.tracks.some((t) => t.id === a.trackId)) throw new AppError('track_required');
+      const s = { id: env.randomId(), programId: p.id, trackId: a.trackId || undefined, date: a.date, title: str(a.title, 100) || undefined };
+      db.sessions.push(s);
+      return s;
+    },
+  },
+  deleteSession: {
+    level: 'staff',
+    write: true,
+    fn: ({ db }, a) => {
+      db.sessions = db.sessions.filter((s) => s.id !== a.id);
+      db.attendance = db.attendance.filter((x) => x.sessionId !== a.id);
+      return { ok: true };
+    },
+  },
+  setAttendance: {
+    level: 'staff',
+    write: true,
+    fn: ({ db }, a) => {
+      need(db.sessions.find((s) => s.id === a.sessionId));
+      need(db.applications.find((x) => x.id === a.applicationId));
+      const rec = db.attendance.find((x) => x.sessionId === a.sessionId && x.applicationId === a.applicationId);
+      if (rec) rec.present = !!a.present;
+      else db.attendance.push({ sessionId: a.sessionId, applicationId: a.applicationId, present: !!a.present });
+      return { ok: true };
+    },
+  },
+  issueCertificate: {
+    level: 'staff',
+    write: true,
+    fn: (c, a) => {
+      const { db, env } = c;
+      const app = need(db.applications.find((x) => x.id === a.applicationId));
+      if (!['approved', 'completed'].includes(app.status)) throw new AppError('not_approved');
+      let cert = db.certificates.find((x) => x.applicationId === app.id);
+      if (!cert) {
+        const p = need(db.programs.find((x) => x.id === app.programId));
+        const year = new Date(env.now()).getFullYear();
+        const n = db.certificates.filter((x) => x.number.startsWith(`${year}-`)).length + 1;
+        cert = {
+          id: env.randomId(), number: `${year}-${String(n).padStart(4, '0')}`, applicationId: app.id, memberId: app.memberId,
+          participantName: participantName(db, app), programTitle: p.title, period: str(a.period, 100), issuedAt: iso(env).slice(0, 10),
+        } satisfies Certificate;
+        db.certificates.push(cert);
+        notify(c, app.memberId, {
+          ko: `‘${p.title.ko}’ 수료증이 발급되었어요. 마이페이지에서 확인하세요.`,
+          zh: `“${p.title.zh}”结业证书已发放，请在我的页面查看。`,
+        });
+      }
+      app.status = 'completed';
+      app.updatedAt = iso(env);
+      return cert;
+    },
+  },
+  adminCertificates: {
+    level: 'staff',
+    fn: ({ db }) => db.certificates.slice().sort((a, b) => b.number.localeCompare(a.number)),
+  },
+  adminMembers: {
+    level: 'staff',
+    fn: ({ db }, a) => {
+      const q = str(a?.q).toLowerCase();
+      const qDigits = normPhone(q);
+      return db.members
+        .filter((m) => !a?.tag || m.tags.includes(a.tag))
+        .filter((m) => !a?.role || m.role === a.role)
+        .filter((m) => !q || m.name.toLowerCase().includes(q) || m.username.includes(q) || (qDigits.length >= 3 && m.phone.includes(qDigits)) || (m.wechatId ?? '').toLowerCase().includes(q) || (m.email ?? '').includes(q))
+        .map((m) => ({ ...strip(m), applications: db.applications.filter((x) => x.memberId === m.id).length }))
+        .sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+    },
+  },
+  adminMember: {
+    level: 'staff',
+    fn: ({ db }, a) => {
+      const m = need(db.members.find((x) => x.id === a.id));
+      return {
+        member: strip(m),
+        children: db.children.filter((ch) => ch.guardianId === m.id),
+        applications: db.applications.filter((x) => x.memberId === m.id).map((x) => appView(db, x)),
+        volunteers: db.volunteers.filter((v) => v.memberId === m.id),
+      };
+    },
+  },
+  setMemberTags: {
+    level: 'staff',
+    write: true,
+    fn: ({ db }, a) => {
+      const m = need(db.members.find((x) => x.id === a.id));
+      m.tags = Array.from(new Set((Array.isArray(a.tags) ? a.tags : []).map((t: unknown) => str(t, 30)).filter(Boolean)));
+      if (a.adminMemo !== undefined) m.adminMemo = str(a.adminMemo, 1000) || undefined;
+      return strip(m);
+    },
+  },
+  addVolunteerLog: {
+    level: 'staff',
+    write: true,
+    fn: ({ db, env }, a) => {
+      const member = a.memberId ? db.members.find((m) => m.id === a.memberId) : undefined;
+      const name = member?.name ?? str(a.name, 40);
+      const hours = Number(a.hours);
+      if (!name || !isDate(a.date) || !str(a.content) || !(hours > 0 && hours <= 24)) throw new AppError('required_missing');
+      const log: VolunteerLog = { id: env.randomId(), memberId: member?.id, name, date: a.date, content: str(a.content, 500), hours: Math.round(hours * 10) / 10, createdAt: iso(env) };
+      db.volunteers.push(log);
+      if (member && !member.tags.includes('volunteer')) member.tags.push('volunteer');
+      return log;
+    },
+  },
+  deleteVolunteerLog: {
+    level: 'staff',
+    write: true,
+    fn: ({ db }, a) => {
+      db.volunteers = db.volunteers.filter((v) => v.id !== a.id);
+      return { ok: true };
+    },
+  },
+  volunteerLogs: {
+    level: 'staff',
+    fn: ({ db }, a) => {
+      const q = str(a?.q).toLowerCase();
+      const logs = db.volunteers
+        .filter((v) => (!a?.from || v.date >= a.from) && (!a?.to || v.date <= a.to) && (!q || v.name.toLowerCase().includes(q)))
+        .sort((x, y) => y.date.localeCompare(x.date));
+      const byPerson = new Map<string, { name: string; days: number; hours: number }>();
+      for (const v of logs) {
+        const k = v.memberId ?? `n:${v.name}`;
+        const row = byPerson.get(k) ?? { name: v.name, days: 0, hours: 0 };
+        row.days += 1;
+        row.hours = Math.round((row.hours + v.hours) * 10) / 10;
+        byPerson.set(k, row);
+      }
+      return { logs, totals: [...byPerson.values()], totalHours: Math.round(logs.reduce((s, v) => s + v.hours, 0) * 10) / 10 };
+    },
+  },
+  report: {
+    level: 'staff',
+    fn: ({ db }, a) => {
+      const from = isDate(a?.from) ? a.from : '0000-01-01';
+      const to = isDate(a?.to) ? a.to : '9999-12-31';
+      const ids: string[] = Array.isArray(a?.programIds) && a.programIds.length ? a.programIds : db.programs.map((p) => p.id);
+      const allKeys = new Set<string>();
+      let allVisits = 0;
+      const rows = ids
+        .map((id) => db.programs.find((p) => p.id === id))
+        .filter((p): p is Program => !!p)
+        .map((p) => {
+          const sessions = db.sessions.filter((s) => s.programId === p.id && s.date >= from && s.date <= to).sort((x, y) => x.date.localeCompare(y.date));
+          const keys = new Set<string>();
+          let visits = 0;
+          const perSession = sessions.map((s) => {
+            const present = db.attendance.filter((x) => x.sessionId === s.id && x.present);
+            for (const x of present) {
+              const app = db.applications.find((ap) => ap.id === x.applicationId);
+              if (app) {
+                keys.add(participantKey(app));
+                allKeys.add(participantKey(app));
+              }
+            }
+            visits += present.length;
+            return { date: s.date, track: p.tracks.find((t) => t.id === s.trackId)?.name.ko ?? '', title: s.title ?? '', present: present.length };
+          });
+          allVisits += visits;
+          const photos = db.photos.filter((ph) => ph.programId === p.id && ph.src && ph.date && ph.date >= from && ph.date <= to);
+          return { programId: p.id, title: p.title, sessions: sessions.length, participants: keys.size, visits, perSession, photos };
+        });
+      return { from: a?.from ?? '', to: a?.to ?? '', rows, totals: { sessions: rows.reduce((s, r) => s + r.sessions, 0), participants: allKeys.size, visits: allVisits } };
+    },
+  },
+  adminPosts: {
+    level: 'staff',
+    fn: ({ db }) => db.posts.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  },
+  savePost: {
+    level: 'staff',
+    write: true,
+    fn: ({ db, env }, a) => {
+      const existingType = a.id ? db.posts.find((p) => p.id === a.id)?.type : undefined;
+      const type = existingType === 'blog' ? 'blog' : ['notice', 'review', 'life'].includes(a.type) ? a.type : 'notice';
+      const data = { type, title: l10n(a.title, 200), body: l10n(a.body), photoIds: Array.isArray(a.photoIds) ? a.photoIds.map(String) : [], published: !!a.published };
+      if (!data.title.ko && !data.title.zh) throw new AppError('required_missing');
+      const existing = a.id ? db.posts.find((p) => p.id === a.id) : undefined;
+      if (existing) {
+        Object.assign(existing, data, { updatedAt: iso(env) });
+        return existing;
+      }
+      const post: Post = { id: env.randomId(), ...data, createdAt: iso(env), updatedAt: iso(env) } as Post;
+      db.posts.push(post);
+      return post;
+    },
+  },
+  deletePost: {
+    level: 'staff',
+    write: true,
+    fn: ({ db }, a) => {
+      const gone = db.posts.find((p) => p.id === a.id);
+      if (gone?.externalId) db.settings.blogIgnored = [...(db.settings.blogIgnored ?? []), gone.externalId];
+      db.posts = db.posts.filter((p) => p.id !== a.id);
+      return { ok: true };
+    },
+  },
+  syncBlog: {
+    level: 'staff',
+    write: true,
+    fn: async ({ db, env }) => {
+      if (!env.fetchText) throw new AppError('blog_preview');
+      const id = db.settings.blogId ?? '';
+      if (!isBlogId(id)) throw new AppError('blog_not_set');
+      let xml: string;
+      try { xml = await env.fetchText(blogFeedUrl(id)); } catch { throw new AppError('blog_fetch_failed', 502); }
+      return mergeBlogItems(db, parseNaverRss(xml, id), env);
+    },
+  },
+  adminPhotos: {
+    level: 'staff',
+    fn: ({ db }) => db.photos.slice().sort((a, b) => a.order - b.order),
+  },
+  savePhoto: {
+    level: 'staff',
+    write: true,
+    fn: async ({ db, env }, a) => {
+      const existing = a.id ? db.photos.find((p) => p.id === a.id) : undefined;
+      let src = existing?.src;
+      if (typeof a.dataUrl === 'string' && a.dataUrl.startsWith('data:image/')) {
+        if (a.dataUrl.length > 15_000_000) throw new AppError('file_too_large', 413);
+        src = await env.saveUpload(a.dataUrl);
+      }
+      const data: Omit<Photo, 'id'> = {
+        src,
+        slot: a.slot ? Number(a.slot) : undefined,
+        caption: l10n(a.caption, 300),
+        eventName: a.eventName?.ko || a.eventName?.zh ? l10n(a.eventName, 200) : undefined,
+        year: str(a.year, 10) || undefined,
+        credit: a.credit?.ko || a.credit?.zh ? l10n(a.credit, 300) : undefined,
+        categories: Array.isArray(a.categories) ? a.categories.map((x: unknown) => str(x, 20)) : [],
+        programId: str(a.programId, 40) || undefined,
+        date: isDate(a.date) ? a.date : undefined,
+        featured: !!a.featured,
+        public: !!a.public,
+        order: Number(a.order) || 50,
+      };
+      if (data.featured) db.photos.forEach((p) => { p.featured = false; });
+      if (existing) {
+        Object.assign(existing, data);
+        return existing;
+      }
+      const ph: Photo = { id: env.randomId(), ...data };
+      db.photos.push(ph);
+      return ph;
+    },
+  },
+  deletePhoto: {
+    level: 'staff',
+    write: true,
+    fn: ({ db }, a) => {
+      db.photos = db.photos.filter((p) => p.id !== a.id);
+      return { ok: true };
+    },
+  },
+  adminInquiries: {
+    level: 'staff',
+    fn: ({ db }) => db.inquiries.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  },
+  setInquiryHandled: {
+    level: 'staff',
+    write: true,
+    fn: ({ db }, a) => {
+      const q = need(db.inquiries.find((x) => x.id === a.id));
+      if (a.handled !== undefined) q.handled = !!a.handled;
+      if (a.staffNote !== undefined) q.staffNote = str(a.staffNote, 2000) || undefined;
+      return q;
+    },
+  },
+
+
+  // ----- accounting (최고관리자 only) -----
+  acctGet: {
+    level: 'super',
+    fn: ({ db }) => acctOf(db),
+  },
+  acctSavePurchase: {
+    level: 'super',
+    write: true,
+    fn: async (c, a) => {
+      const A = acctOf(c.db);
+      const existing = a.id ? A.purchases.find((x) => x.id === a.id) : undefined;
+      if (!isDate(a.date)) throw new AppError('bad_date');
+      const amount = money(a.amount);
+      if (!str(a.description) || amount <= 0) throw new AppError('required_missing');
+      const files = await keepFiles(c, a.attachments, existing?.attachments);
+      const data = {
+        date: a.date, period: /^\d{4}-\d{2}$/.test(a.period) ? a.period : a.date.slice(0, 7),
+        description: str(a.description, 300), project: str(a.project, 80), category: str(a.category, 80),
+        payer: str(a.payer, 60), method: str(a.method, 40), amount,
+        claimState: (['unclaimed', 'claimed', 'unknown'].includes(a.claimState) ? a.claimState : 'unclaimed') as AcctPurchase['claimState'],
+        claimedDate: isDate(a.claimedDate) ? a.claimedDate : undefined,
+        receipt: str(a.receipt, 500), note: str(a.note, 1000), attachments: files, updatedAt: iso(c.env),
+      };
+      if (existing) {
+        Object.assign(existing, data);
+        audit(c, `개인 선결제 수정: ${existing.description} ${won(existing.amount)}`);
+        return existing;
+      }
+      const p: AcctPurchase = { id: c.env.randomId(), payments: [], ...data };
+      A.purchases.push(p);
+      audit(c, `개인 선결제 추가: ${p.description} ${won(p.amount)}`);
+      return p;
+    },
+  },
+  acctAddPayment: {
+    level: 'super',
+    write: true,
+    fn: (c, a) => {
+      const A = acctOf(c.db);
+      const p = need(A.purchases.find((x) => x.id === a.purchaseId));
+      if (!isDate(a.date)) throw new AppError('bad_date');
+      const amount = money(a.amount);
+      const fee = money(a.fee);
+      if (amount <= 0) throw new AppError('required_missing');
+      p.payments.push({ id: c.env.randomId(), date: a.date, amount, fee });
+      if (p.claimState !== 'claimed') { p.claimState = 'claimed'; p.claimedDate = p.claimedDate ?? a.date; }
+      p.updatedAt = iso(c.env);
+      if (a.addBank) {
+        A.bank.push({
+          id: c.env.randomId(), date: a.date, type: '출금', amount: amount + fee, description: `개인 선결제 상환: ${p.description}`,
+          category: '개인선결제 정산', project: p.project, method: '센터 계좌', note: fee ? `수수료 ${won(fee)} 포함` : '', review: '', receipt: '',
+          purchaseId: p.id, updatedAt: iso(c.env),
+        });
+      }
+      audit(c, `상환 기록: ${p.description} ${won(amount)}${fee ? ` (수수료 ${won(fee)})` : ''}`);
+      return p;
+    },
+  },
+  acctDeletePayment: {
+    level: 'super',
+    write: true,
+    fn: (c, a) => {
+      const p = need(acctOf(c.db).purchases.find((x) => x.id === a.purchaseId));
+      const pay = need(p.payments.find((x) => x.id === a.paymentId));
+      p.payments = p.payments.filter((x) => x !== pay);
+      audit(c, `상환 기록 삭제: ${p.description} ${won(pay.amount)}`);
+      return p;
+    },
+  },
+  acctSaveBank: {
+    level: 'super',
+    write: true,
+    fn: (c, a) => {
+      const A = acctOf(c.db);
+      const existing = a.id ? A.bank.find((x) => x.id === a.id) : undefined;
+      if (!isDate(a.date)) throw new AppError('bad_date');
+      const amount = money(a.amount);
+      if (!str(a.description) || amount <= 0) throw new AppError('required_missing');
+      const data = {
+        date: a.date, time: str(a.time, 8) || undefined, type: (a.type === '입금' ? '입금' : '출금') as AcctBank['type'], amount,
+        description: str(a.description, 300), category: str(a.category, 80), project: str(a.project, 80), method: str(a.method, 40) || '센터 계좌',
+        note: str(a.note, 1000), review: str(a.review, 1000), receipt: str(a.receipt, 500),
+        purchaseId: A.purchases.some((x) => x.id === a.purchaseId) ? a.purchaseId : undefined, updatedAt: iso(c.env),
+      };
+      if (existing) {
+        Object.assign(existing, data);
+        audit(c, `입출금 수정: ${existing.date} ${existing.type} ${won(existing.amount)} ${existing.description}`);
+        return existing;
+      }
+      const b: AcctBank = { id: c.env.randomId(), ...data };
+      A.bank.push(b);
+      audit(c, `입출금 추가: ${b.date} ${b.type} ${won(b.amount)} ${b.description}`);
+      return b;
+    },
+  },
+  acctDelete: {
+    level: 'super',
+    write: true,
+    fn: (c, a) => {
+      const A = acctOf(c.db);
+      const list = a.kind === 'purchase' ? A.purchases : A.bank;
+      const item = need((list as (AcctBank | AcctPurchase)[]).find((x) => x.id === a.id));
+      if (a.kind === 'purchase') A.purchases = A.purchases.filter((x) => x !== item);
+      else A.bank = A.bank.filter((x) => x !== item);
+      A.voided.push({ ...item, updatedAt: iso(c.env) });
+      audit(c, `${a.kind === 'purchase' ? '개인 선결제' : '입출금'} 삭제(보관): ${item.description} ${won(item.amount)}`);
+      return { ok: true };
+    },
+  },
+  acctSaveOpening: {
+    level: 'super',
+    write: true,
+    fn: (c, a) => {
+      const A = acctOf(c.db);
+      A.opening = isDate(a.date) ? { date: a.date, amount: Math.round(Number(a.amount) || 0), note: str(a.note, 500) } : undefined;
+      audit(c, `통장 기초잔액 설정: ${A.opening ? `${A.opening.date} ${won(A.opening.amount)}` : '없음'}`);
+      return A;
+    },
+  },
+  acctSaveNotes: {
+    level: 'super',
+    write: true,
+    fn: (c, a) => {
+      const A = acctOf(c.db);
+      A.notes = (Array.isArray(a.notes) ? a.notes : []).map((x: unknown) => str(x, 1000)).filter(Boolean).slice(0, 100);
+      return A;
+    },
+  },
+  /** Bring in everything from the old accounting site's /api/finance export, with its receipt files. */
+  acctImport: {
+    level: 'super',
+    write: true,
+    fn: async (c, a) => {
+      const st = a?.data?.state ?? a?.data;
+      if (!st || !Array.isArray(st.purchases) || !Array.isArray(st.bank)) throw new AppError('bad_import');
+      const A = acctOf(c.db);
+      if ((A.purchases.length || A.bank.length) && !a.replace) throw new AppError('acct_not_empty', 409);
+      const files: Record<string, string> = a.files && typeof a.files === 'object' ? a.files : {};
+      const t = iso(c.env);
+      const purchases: AcctPurchase[] = [];
+      let missingFiles = 0;
+      for (const p of st.purchases) {
+        const payments = (Array.isArray(p.payments) ? p.payments : []).map((x: any) => ({
+          id: str(x.id, 60) || c.env.randomId(), date: isDate(x.date) ? x.date : str(p.lastReimbursedDate, 10), amount: money(x.amount), fee: money(x.fee),
+        }));
+        const paid = payments.reduce((n: number, x: { amount: number }) => n + x.amount, 0);
+        if (money(p.reimbursed) > paid) payments.push({ id: c.env.randomId(), date: str(p.lastReimbursedDate, 10) || str(p.date, 10), amount: money(p.reimbursed) - paid, fee: 0 });
+        const attachments: AcctFile[] = [];
+        for (const f of Array.isArray(p.attachments) ? p.attachments : []) {
+          const key = String(f.key ?? '').split('/').pop() ?? '';
+          const dataUrl = files[key];
+          if (!dataUrl) { missingFiles += 1; continue; }
+          attachments.push(await storeFile(c, dataUrl, str(f.name, 200) || key));
+        }
+        purchases.push({
+          id: str(p.id, 60) || c.env.randomId(), date: str(p.date, 10), period: str(p.period, 7) || str(p.date, 7), description: str(p.description, 300),
+          project: str(p.project, 80), category: str(p.category, 80), payer: str(p.payer, 60), method: str(p.method, 40), amount: money(p.amount),
+          claimState: ['unclaimed', 'claimed', 'unknown'].includes(p.claimState) ? p.claimState : 'unknown',
+          claimedDate: isDate(p.claimedDate) ? p.claimedDate : undefined, payments, receipt: str(p.receipt, 500), note: str(p.note, 1000),
+          attachments, sourceRow: str(p.sourceRow, 120) || undefined, updatedAt: t,
+        });
+      }
+      const bankOf = (b: any): AcctBank => ({
+        id: str(b.id, 60) || c.env.randomId(), date: str(b.date, 10), time: str(b.bankTime, 8) || undefined, type: b.type === '입금' ? '입금' : '출금',
+        amount: money(b.amount), description: str(b.description, 300), category: str(b.category, 80), project: str(b.project, 80),
+        method: str(b.method, 40), note: str(b.note, 1000), review: str(b.review, 1000), receipt: str(b.receipt, 500),
+        purchaseId: str(b.purchaseId, 60) || undefined, bankDescription: str(b.bankDescription, 300) || undefined,
+        bankBalance: typeof b.bankBalance === 'number' ? b.bankBalance : undefined, sourceRow: str(b.sourceRow, 120) || undefined, updatedAt: t,
+      });
+      const rec = st.source?.bankReconciliation;
+      const next: Accounting = {
+        purchases,
+        bank: st.bank.map(bankOf),
+        voided: (Array.isArray(st.voidedBank) ? st.voidedBank : []).map(bankOf),
+        audit: (Array.isArray(st.audit) ? st.audit : []).map((x: any) => ({ id: str(x.id, 60) || c.env.randomId(), at: str(x.at, 40), actor: str(x.actor, 80), detail: str(x.detail, 1000) })),
+        opening: rec && isDate(rec.fromDate) && typeof rec.opening === 'number'
+          ? { date: rec.fromDate, amount: rec.opening, note: `이전 회계 사이트의 통장 대조값 (${str(rec.sourceName, 120)}, ${str(rec.fromDate, 10)}~${str(rec.toDate, 10)}). 실제 통장과 확인해 주세요.` }
+          : undefined,
+        notes: (Array.isArray(st.source?.warnings) ? st.source.warnings : []).map((x: unknown) => str(x, 1000)),
+        importedAt: t,
+      };
+      c.db.acct = next;
+      audit(c, `이전 회계 사이트에서 가져오기: 개인 선결제 ${purchases.length}건, 입출금 ${next.bank.length}건${missingFiles ? `, 빠진 영수증 파일 ${missingFiles}개` : ''}`);
+      return { purchases: purchases.length, bank: next.bank.length, missingFiles };
+    },
+  },
+
+  // ----- super admin -----
+  adminSettings: {
+    level: 'super',
+    fn: ({ db }) => db.settings,
+  },
+  updateSettings: {
+    level: 'super',
+    write: true,
+    fn: async ({ db, env }, a) => {
+      const s = db.settings;
+      s.address = l10n(a.address, 300);
+      s.hours = l10n(a.hours, 500);
+      s.phone = str(a.phone, 40);
+      s.email = str(a.email, 120);
+      s.mapUrl = /^https:\/\//.test(str(a.mapUrl)) ? str(a.mapUrl, 500) : '';
+      s.sns = (Array.isArray(a.sns) ? a.sns : [])
+        .map((x: any) => ({ label: str(x.label, 40), url: str(x.url, 300) }))
+        .filter((x: { label: string; url: string }) => x.label && /^https:\/\//.test(x.url));
+      s.greeting = l10n(a.greeting);
+      s.story = l10n(a.story);
+      if (a.accountingUrl !== undefined) s.accountingUrl = /^https:\/\//.test(str(a.accountingUrl)) ? str(a.accountingUrl, 500) : '';
+      if (a.accountingSheetUrl !== undefined) s.accountingSheetUrl = /^https:\/\//.test(str(a.accountingSheetUrl)) ? str(a.accountingSheetUrl, 500) : '';
+      if (a.blogId !== undefined) {
+        const b = str(a.blogId, 40);
+        if (b && !isBlogId(b)) throw new AppError('blog_not_set');
+        s.blogId = b;
+      }
+      s.directorName = str(a.directorName, 40);
+      s.directorTitle = l10n(a.directorTitle, 40);
+      if (a.removeSeal) s.sealImage = undefined;
+      if (typeof a.sealDataUrl === 'string' && a.sealDataUrl.startsWith('data:image/')) s.sealImage = await env.saveUpload(a.sealDataUrl);
+      return s;
+    },
+  },
+  setRole: {
+    level: 'super',
+    write: true,
+    fn: ({ db, actor }, a) => {
+      const m = need(db.members.find((x) => x.id === a.id));
+      const role: Role = ['member', 'staff', 'super'].includes(a.role) ? a.role : 'member';
+      if (m.id === actor!.id && role !== 'super') throw new AppError('cannot_demote_self');
+      m.role = role;
+      db.authSessions = db.authSessions.filter((s) => s.memberId !== m.id || m.id === actor!.id);
+      return strip(m);
+    },
+  },
+  adminResetPassword: {
+    level: 'super',
+    write: true,
+    fn: async ({ db, env }, a) => {
+      const m = need(db.members.find((x) => x.id === a.id));
+      const temp = `tmp${env.randomCode()}`;
+      m.passwordHash = await env.hash(temp);
+      db.authSessions = db.authSessions.filter((s) => s.memberId !== m.id);
+      return { tempPassword: temp };
+    },
+  },
+};
+
+const LEVEL_RANK: Record<Level, number> = { public: 0, member: 1, staff: 2, super: 3 };
+const ROLE_RANK: Record<Role, number> = { member: 1, staff: 2, super: 3 };
+
+/** Run one call. Throws AppError. The caller persists db when the result says write. */
+export async function dispatch(c: Ctx, method: string, args: unknown) {
+  const h = Object.prototype.hasOwnProperty.call(handlers, method) ? handlers[method] : undefined;
+  if (!h) throw new AppError('not_found', 404);
+  const need = LEVEL_RANK[h.level];
+  if (need >= 1 && !c.actor) throw new AppError('login_required', 401);
+  if (need >= 2 && ROLE_RANK[c.actor!.role] < need) throw new AppError('forbidden', 403);
+  const now = c.env.now();
+  c.db.codes = c.db.codes.filter((x) => x.expires > now);
+  c.db.authSessions = c.db.authSessions.filter((s) => s.expires > now);
+  const result = await h.fn(c, (args ?? {}) as any);
+  return { result, write: !!h.write };
+}
+
+/** Build a fresh database. Preview mode also gets test accounts and sample records. */
+export async function createDb(env: Env, opts: { preview: boolean; admin?: { username: string; password: string } }) {
+  const db = seed({ preview: opts.preview });
+  const t = iso(env);
+  const mk = async (username: string, password: string, name: string, role: Role, extra: Partial<Member> = {}): Promise<Member> => ({
+    id: env.randomId(), username, passwordHash: await env.hash(password), name, phone: '01000000000', phoneVerified: 'none',
+    emailVerified: 'none', preferredLang: 'ko', role, tags: [], consents: { privacyAt: t, photo: false, photoAt: t }, createdAt: t, ...extra,
+  });
+  if (opts.admin) db.members.push(await mk(opts.admin.username, opts.admin.password, '관리자', 'super'));
+  if (opts.preview) {
+    db.members.push(await mk('admin', 'admin1234', '최고관리자', 'super'));
+    db.members.push(await mk('staff', 'staff1234', '담당자', 'staff'));
+    const sample = await mk('sample', 'sample1234', '예시회원', 'member', { phone: '01000001234', koreanLevel: 'beginner', preferredLang: 'zh', wechatId: 'sample_wechat', tags: ['korean_student', 'volunteer'] });
+    db.members.push(sample);
+    db.applications.push({
+      id: env.randomId(), programId: 'online-korean', memberId: sample.id, participant: { kind: 'self' }, trackIds: ['beginner'],
+      memo: '', status: 'pending', consents: { privacyAt: t, photo: false }, createdAt: t, updatedAt: t,
+    });
+    db.volunteers.push({ id: env.randomId(), memberId: sample.id, name: sample.name, date: '2026-12-05', content: '[예시] 작은도서관 정리', hours: 2, createdAt: t });
+  }
+  return db;
+}

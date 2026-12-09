@@ -1,0 +1,255 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { BrowserRouter, MemoryRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams, Link } from 'react-router-dom';
+import type { Lang, PublicMember, SiteInfo } from '../shared/types';
+import { call, IS_ARTIFACT } from './api';
+import { t } from './i18n';
+import Home from './pages/Home';
+import About from './pages/About';
+import Programs from './pages/Programs';
+import ProgramDetail from './pages/ProgramDetail';
+import Apply from './pages/Apply';
+import { PostList, PostView } from './pages/Posts';
+import Contact from './pages/Contact';
+import Counsel from './pages/Counsel';
+import { Login, Signup, FindAccount } from './pages/Auth';
+import MyPage from './pages/MyPage';
+import CertificateView from './pages/Certificate';
+import Admin from './admin/Admin';
+import emblemUrl from './assets/logo-emblem.webp';
+import fullLogoUrl from './assets/logo-full.webp';
+import lightLogoUrl from './assets/logo-full-light.webp';
+export { fullLogoUrl };
+
+interface AppState {
+  lang: Lang;
+  site: SiteInfo | null;
+  me: PublicMember | null;
+  meLoaded: boolean;
+  setMe(m: PublicMember | null): void;
+  refreshSite(): Promise<void>;
+  t(key: string, vars?: Record<string, string | number>): string;
+  path(p: string): string;
+}
+const Ctx = createContext<AppState>(null as unknown as AppState);
+export const useApp = () => useContext(Ctx);
+
+function readPref(): Lang {
+  try {
+    const s = localStorage.getItem('dmc-lang');
+    if (s === 'ko' || s === 'zh') return s;
+  } catch { /* ignore */ }
+  return /^zh/i.test(navigator.language) ? 'zh' : 'ko';
+}
+
+function Shell({ site, me, meLoaded, setMe, refreshSite }: Omit<AppState, 'lang' | 't' | 'path'>) {
+  const params = useParams();
+  const lang: Lang = params.lang === 'zh' ? 'zh' : 'ko';
+  const value = useMemo<AppState>(
+    () => ({
+      lang, site, me, meLoaded, setMe, refreshSite,
+      t: (k, v) => t(lang, k, v),
+      path: (p) => `/${lang}${p.startsWith('/') ? p : `/${p}`}`.replace(/\/$/, '') || `/${lang}`,
+    }),
+    [lang, site, me, meLoaded, setMe, refreshSite],
+  );
+  useEffect(() => {
+    document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'ko';
+    try { localStorage.setItem('dmc-lang', lang); } catch { /* ignore */ }
+  }, [lang]);
+  if (params.lang !== 'ko' && params.lang !== 'zh') return <Navigate to={`/${readPref()}`} replace />;
+  return (
+    <Ctx.Provider value={value}>
+      <Layout>
+        <Routes>
+          <Route index element={<Home />} />
+          <Route path="about" element={<About />} />
+          <Route path="programs" element={<Programs />} />
+          <Route path="programs/:id" element={<ProgramDetail />} />
+          <Route path="programs/:id/apply" element={<Apply />} />
+          <Route path="news" element={<PostList kind="news" />} />
+          <Route path="news/:id" element={<PostView kind="news" />} />
+          <Route path="life" element={<PostList kind="life" />} />
+          <Route path="life/:id" element={<PostView kind="life" />} />
+          <Route path="contact" element={<Contact />} />
+          <Route path="counsel" element={<Counsel />} />
+          <Route path="login" element={<Login />} />
+          <Route path="signup" element={<Signup />} />
+          <Route path="find" element={<FindAccount />} />
+          <Route path="mypage" element={<MyPage />} />
+          <Route path="certificate/:id" element={<CertificateView />} />
+          <Route path="admin/*" element={<Admin />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Layout>
+    </Ctx.Provider>
+  );
+}
+
+function NotFound() {
+  const { t: tr, path } = useApp();
+  return (
+    <section className="band narrow">
+      <h1 className="h2">{tr('notFound')}</h1>
+      <Link className="btn" to={path('/')}>{tr('home')}</Link>
+    </section>
+  );
+}
+
+const NAV = [
+  ['/about', 'nav.about'],
+  ['/programs', 'nav.programs'],
+  ['/news', 'nav.news'],
+  ['/life', 'nav.life'],
+  ['/contact', 'nav.contact'],
+] as const;
+
+export function NavIcon({ name }: { name: string }) {
+  const common = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  switch (name) {
+    case '/about': return <svg {...common}><path d="M3 10.5 12 4l9 6.5" /><path d="M5 9.5V20h14V9.5" /><path d="M10 20v-5h4v5" /></svg>;
+    case '/programs': return <svg {...common}><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" /><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" /><path d="M8 8h8M8 11.5h6" /></svg>;
+    case '/news': return <svg {...common}><path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1z" /><path d="M16 9a4 4 0 0 1 0 6" /><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11" /></svg>;
+    case '/life': return <svg {...common}><path d="M9 18h6" /><path d="M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></svg>;
+    case 'language': return <svg {...common}><path d="M4 5h11v9H9l-4 3v-3H4z" /><path d="M15 9h5v8h-1v3l-3.5-3H11v-3" /></svg>;
+    case 'family': return <svg {...common}><circle cx="8" cy="7" r="3" /><circle cx="17" cy="9" r="2.3" /><path d="M2.5 20a5.5 5.5 0 0 1 11 0" /><path d="M13.5 20a4 4 0 0 1 8 0" /></svg>;
+    case 'exchange': return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z" /></svg>;
+    case 'senior': return <svg {...common}><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.5 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" /></svg>;
+    case 'counsel': return <svg {...common}><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12z" /><path d="M8.5 11h.01M12 11h.01M15.5 11h.01" /></svg>;
+    default: return <svg {...common}><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></svg>;
+  }
+}
+
+function Layout({ children }: { children: ReactNode }) {
+  const { lang, site, me, setMe, t: tr, path } = useApp();
+  const loc = useLocation();
+  const nav = useNavigate();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    setOpen(false);
+    window.scrollTo(0, 0);
+  }, [loc.pathname]);
+  const switchTo = (l: Lang) => `/${l}${loc.pathname.replace(/^\/(ko|zh)/, '')}${loc.search}`;
+  const logout = async () => {
+    await call('logout').catch(() => undefined);
+    setMe(null);
+    nav(path('/'));
+  };
+  const isStaff = me && me.role !== 'member';
+  return (
+    <>
+      {site?.mode === 'preview' && (
+        <div className="preview-bar no-print" role="note">
+          <span>{tr('preview')}</span>
+          <span className="preview-acc">{tr('preview.accounts')}</span>
+          {IS_ARTIFACT && (
+            <button
+              className="linklike"
+              onClick={async () => {
+                (await import('./localBackend')).resetPreview();
+                location.reload();
+              }}
+            >
+              {tr('preview.reset')}
+            </button>
+          )}
+        </div>
+      )}
+      <header className="top no-print">
+        <div className="top-in">
+          <Link to={path('/')} className="logo" aria-label={tr('center')}>
+            <LogoMark />
+            <span className="logo-text">
+              <b>{tr('center')}</b>
+              <small>{lang === 'ko' ? '多文化幸福中心' : '다문화행복센터'}</small>
+            </span>
+          </Link>
+          <div className="lang" role="group" aria-label="Language">
+            <Link to={switchTo('ko')} className={lang === 'ko' ? 'on' : ''} hrefLang="ko" aria-current={lang === 'ko'}>한국어</Link>
+            <span aria-hidden>|</span>
+            <Link to={switchTo('zh')} className={lang === 'zh' ? 'on' : ''} hrefLang="zh-Hans" aria-current={lang === 'zh'}>中文</Link>
+          </div>
+          {me ? (
+            <details className="acct" key={loc.pathname}>
+              <summary className="acct-pill mine" aria-label={tr('nav.mypage')}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+                <span className="pill-t">{me.name}</span>
+              </summary>
+              <ul className="acct-menu">
+                <li><NavLink to={path('/mypage')}>{tr('nav.mypage')}</NavLink></li>
+                {isStaff && <li><NavLink to={path('/admin')}>{tr('nav.admin')}</NavLink></li>}
+                <li><button className="linklike" onClick={logout}>{tr('nav.logout')}</button></li>
+              </ul>
+            </details>
+          ) : (
+            <NavLink to={path('/login')} className="acct-pill">{tr('nav.loginShort')}</NavLink>
+          )}
+        </div>
+        <nav id="mainnav" className="nav" aria-label={tr('nav.menu')}>
+          <ul className="nav-main">
+            {NAV.map(([p, k]) => (
+              <li key={p}><NavLink to={path(p)}><span className="ni" aria-hidden><NavIcon name={p} /></span>{tr(k)}</NavLink></li>
+            ))}
+          </ul>
+        </nav>
+      </header>
+      <nav className="quicknav no-print" aria-label={tr('nav.menu')}>
+        {NAV.map(([p, k]) => (
+          <NavLink key={p} to={path(p)}>
+            <span className="qi" aria-hidden><NavIcon name={p} /></span>
+            <span className="ql">{tr(k)}</span>
+          </NavLink>
+        ))}
+      </nav>
+      <main id="main">{site ? children : <p className="band">{tr('loading')}</p>}</main>
+      <footer className="foot no-print">
+        <div className="foot-in">
+          <div className="foot-brand">
+            <img src={lightLogoUrl} alt={`${tr('center')} 로고`} className="foot-logo" width={96} height={123} />
+            <div>
+            <b>{tr('center')}</b> · {lang === 'ko' ? '多文化幸福中心' : '다문화행복센터'}
+            <p>{tr('footer.rights')}</p>
+            </div>
+          </div>
+          <div className="foot-contact">
+            <p>{site?.settings.address[lang] || site?.settings.address.ko || site?.settings.location[lang]}</p>
+            {site?.settings.phone && <p>{tr('contact.phone')} {site.settings.phone}</p>}
+            {site?.settings.email && <p>{site.settings.email}</p>}
+          </div>
+        </div>
+      </footer>
+    </>
+  );
+}
+
+export function LogoMark() {
+  return <img src={emblemUrl} alt="" width={46} height={43} className="logo-mark" />;
+}
+
+function Root() {
+  const [site, setSite] = useState<SiteInfo | null>(null);
+  const [me, setMe] = useState<PublicMember | null>(null);
+  const [meLoaded, setMeLoaded] = useState(false);
+  const refreshSite = useCallback(async () => setSite(await call<SiteInfo>('getSite')), []);
+  useEffect(() => {
+    refreshSite().catch(() => setSite(null));
+    call<PublicMember | null>('me').then(setMe).catch(() => setMe(null)).finally(() => setMeLoaded(true));
+  }, [refreshSite]);
+  return (
+    <Routes>
+      <Route path="/" element={<Navigate to={`/${readPref()}`} replace />} />
+      <Route path="/:lang/*" element={<Shell site={site} me={me} meLoaded={meLoaded} setMe={setMe} refreshSite={refreshSite} />} />
+    </Routes>
+  );
+}
+
+export default function App() {
+  return IS_ARTIFACT ? (
+    <MemoryRouter initialEntries={['/']}>
+      <Root />
+    </MemoryRouter>
+  ) : (
+    <BrowserRouter>
+      <Root />
+    </BrowserRouter>
+  );
+}

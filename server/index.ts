@@ -1,0 +1,204 @@
+// API server: keeps member data and admin rights on the server.
+// Without DATA_FILE it runs in preview mode with test data (see README).
+import express from 'express';
+import { randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { AppError, createDb, dispatch, resolveActor, type Env } from '../shared/core';
+import { upgradeDb } from '../shared/seed';
+import type { DB } from '../shared/types';
+import { smsSender, emailSender } from './notify';
+
+const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
+const ROOT = path.resolve(import.meta.dirname, '..');
+const LIVE = !!process.env.DATA_FILE;
+const DATA_FILE = process.env.DATA_FILE || path.join(ROOT, 'data', 'preview-db.json');
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(path.dirname(DATA_FILE), 'uploads');
+// Receipts and other accounting files: never served publicly, only through /api/private for 최고관리자.
+const PRIVATE_DIR = process.env.PRIVATE_DIR || path.join(path.dirname(DATA_FILE), 'private');
+const PORT = Number(process.env.PORT || 8787);
+const COOKIE = 'dmc_sid';
+const SECURE_COOKIE = process.env.COOKIE_SECURE === 'true';
+
+mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const sms = smsSender();
+const mail = emailSender();
+
+const env: Env = {
+  mode: LIVE ? 'live' : 'preview',
+  smsConfigured: !!sms,
+  emailConfigured: !!mail,
+  async hash(pw) {
+    const salt = randomBytes(16);
+    const key = await scrypt(pw, salt, 64);
+    return `scrypt$${salt.toString('hex')}$${key.toString('hex')}`;
+  },
+  async verify(pw, stored) {
+    const [kind, saltHex, keyHex] = stored.split('$');
+    if (kind !== 'scrypt') return false;
+    const key = await scrypt(pw, Buffer.from(saltHex, 'hex'), 64);
+    const want = Buffer.from(keyHex, 'hex');
+    return want.length === key.length && timingSafeEqual(key, want);
+  },
+  randomId: () => randomBytes(12).toString('hex'),
+  randomCode: () => String(randomInt(0, 1_000_000)).padStart(6, '0'),
+  sendSms: sms ?? undefined,
+  sendEmail: mail ?? undefined,
+  async saveUpload(dataUrl) {
+    const m = /^data:image\/(jpeg|png|webp|gif);base64,(.+)$/.exec(dataUrl);
+    if (!m) throw new AppError('bad_image');
+    const name = `${randomBytes(10).toString('hex')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
+    writeFileSync(path.join(UPLOAD_DIR, name), Buffer.from(m[2], 'base64'));
+    return `/uploads/${name}`;
+  },
+  async savePrivate(dataUrl) {
+    const m = /^data:(image\/(jpeg|png|webp|gif)|application\/pdf);base64,(.+)$/.exec(dataUrl);
+    if (!m) throw new AppError('bad_file');
+    mkdirSync(PRIVATE_DIR, { recursive: true });
+    const ext = m[1] === 'application/pdf' ? 'pdf' : m[2] === 'jpeg' ? 'jpg' : m[2];
+    const name = `${randomBytes(12).toString('hex')}.${ext}`;
+    writeFileSync(path.join(PRIVATE_DIR, name), Buffer.from(m[3], 'base64'));
+    return `private:${name}`;
+  },
+  now: () => Date.now(),
+  async fetchText(url) {
+    // Only the Naver blog RSS host is fetched, with a timeout and a size cap.
+    if (!url.startsWith('https://rss.blog.naver.com/')) throw new Error('host not allowed');
+    const r = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { 'User-Agent': 'center-homepage/1.0' } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const text = await r.text();
+    if (text.length > 3_000_000) throw new Error('feed too large');
+    return text;
+  },
+};
+
+let db: DB;
+async function load() {
+  if (existsSync(DATA_FILE)) {
+    db = upgradeDb(JSON.parse(readFileSync(DATA_FILE, 'utf8')));
+    return;
+  }
+  if (LIVE && !(process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD)) {
+    throw new Error('First start in live mode needs ADMIN_USERNAME and ADMIN_PASSWORD to create the first super admin.');
+  }
+  db = await createDb(env, {
+    preview: !LIVE,
+    admin: LIVE ? { username: process.env.ADMIN_USERNAME!, password: process.env.ADMIN_PASSWORD! } : undefined,
+  });
+  save();
+}
+function save() {
+  const tmp = `${DATA_FILE}.tmp`;
+  writeFileSync(tmp, JSON.stringify(db));
+  renameSync(tmp, DATA_FILE);
+}
+
+// Simple per-IP throttle for sign-in and code requests.
+const hits = new Map<string, { n: number; reset: number }>();
+function throttled(key: string, limit: number, windowMs: number) {
+  const now = Date.now();
+  const h = hits.get(key);
+  if (!h || h.reset < now) {
+    hits.set(key, { n: 1, reset: now + windowMs });
+    return false;
+  }
+  h.n += 1;
+  return h.n > limit;
+}
+const SENSITIVE = new Set(['login', 'register', 'sendPhoneCode', 'sendRecoveryCode', 'findUsername', 'resetPassword', 'sendMyPhoneCode', 'sendEmailCode', 'submitInquiry']);
+
+function readCookie(header: string | undefined, name: string) {
+  for (const part of (header ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return null;
+}
+
+const app = express();
+// Behind a hosting proxy (Render, nginx): use the visitor's real IP for sign-in throttling.
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
+app.disable('x-powered-by');
+app.use(express.json({ limit: '20mb' }));
+app.use((_, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  next();
+});
+
+app.get('/api/health', (_req, res) => res.json({ ok: true, mode: env.mode }));
+
+let queue: Promise<unknown> = Promise.resolve();
+app.post('/api/rpc/:method', (req, res) => {
+  // CSRF guard: browsers cannot send this header cross-site without a CORS preflight, which we never allow.
+  if (req.get('X-Requested-With') !== 'dmc') return res.status(403).json({ error: 'forbidden' });
+  const method = String(req.params.method);
+  const ip = req.ip ?? 'unknown';
+  if (SENSITIVE.has(method) && throttled(`${ip}:${method}`, 20, 10 * 60_000)) return res.status(429).json({ error: 'too_many' });
+  const token = readCookie(req.headers.cookie, COOKIE);
+  // Calls run one at a time so the JSON file is never written concurrently.
+  queue = queue.then(async () => {
+    try {
+      const ctx = { db, env, actor: resolveActor(db, env, token), token: token ?? undefined };
+      const { result, write } = await dispatch(ctx, method, req.body);
+      if (write) save();
+      const r = result as { token?: string } | null;
+      if (r && typeof r === 'object' && 'token' in r && r.token) {
+        res.setHeader('Set-Cookie', `${COOKIE}=${r.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 14}${SECURE_COOKIE ? '; Secure' : ''}`);
+        const { token: _t, ...rest } = r as Record<string, unknown>;
+        return res.json({ result: rest });
+      }
+      if (method === 'logout') res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+      res.json({ result });
+    } catch (e) {
+      if (e instanceof AppError) return res.status(e.status).json({ error: e.code });
+      console.error(e);
+      res.status(500).json({ error: 'server_error' });
+    }
+  });
+});
+
+app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
+app.get('/api/private/:name', (req, res) => {
+  const actor = resolveActor(db, env, readCookie(req.headers.cookie, COOKIE));
+  if (!actor || actor.role !== 'super') return res.status(403).send('forbidden');
+  const name = String(req.params.name);
+  if (!/^[a-f0-9]{24}\.(pdf|jpg|png|webp|gif)$/.test(name)) return res.status(404).send('not found');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.sendFile(path.join(PRIVATE_DIR, name), (err) => { if (err && !res.headersSent) res.status(404).send('not found'); });
+});
+const dist = path.join(ROOT, 'dist');
+if (existsSync(dist)) {
+  app.use(express.static(dist));
+  app.get(/^\/(?!api\/|uploads\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+}
+
+await load();
+
+// Fetch new Naver blog posts into 센터 소식 at start and every BLOG_SYNC_MINUTES (default 30; 0 turns it off).
+const BLOG_MIN = Number(process.env.BLOG_SYNC_MINUTES ?? 30);
+function blogSync() {
+  queue = queue.then(async () => {
+    try {
+      const { result, write } = await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'syncBlog', {});
+      if (write) save();
+      const r = result as { added: number };
+      if (r.added) console.log(`blog: ${r.added} new post(s)`);
+    } catch (e) {
+      console.warn('blog sync skipped:', e instanceof AppError ? e.code : e);
+    }
+  });
+}
+const SYSTEM_ACTOR = () => db.members.find((m) => m.role === 'super') ?? null;
+if (BLOG_MIN > 0) {
+  setTimeout(blogSync, 5_000);
+  setInterval(blogSync, BLOG_MIN * 60_000).unref();
+}
+
+app.listen(PORT, () => {
+  console.log(`다문화행복센터 server on http://localhost:${PORT} · mode=${env.mode} · sms=${env.smsConfigured} · email=${env.emailConfigured}`);
+  if (!LIVE) console.log('Preview mode: test data in', DATA_FILE, '· accounts admin/admin1234, staff/staff1234, sample/sample1234');
+});

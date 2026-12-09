@@ -1,0 +1,64 @@
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useApp } from '../App';
+import { Empty, PhotoFigure } from '../components/ui';
+import { fmtDate, pick } from '../i18n';
+
+export function PostList({ kind }: { kind: 'news' | 'life' }) {
+  const { site, lang, t, path } = useApp();
+  const [sp] = useSearchParams();
+  const want = sp.get('type');
+  const tab = kind === 'news' ? (want === 'review' || want === 'blog' ? want : 'notice') : 'life';
+  const blogId = site!.settings.blogId;
+  const posts = site!.posts.filter((p) => p.type === tab);
+  return (
+    <section className="band">
+      <h1 className="h1">{t(kind === 'news' ? 'news.title' : 'life.title')}</h1>
+      {kind === 'life' && <p className="lead">{t('life.lead')}</p>}
+      {kind === 'news' && (
+        <nav className="chips tabs">
+          <Link to={path('/news')} className={tab === 'notice' ? 'on' : ''}>{t('news.notice')}</Link>
+          <Link to={path('/news?type=review')} className={tab === 'review' ? 'on' : ''}>{t('news.review')}</Link>
+          {blogId && <Link to={path('/news?type=blog')} className={tab === 'blog' ? 'on' : ''}>{t('news.blog')}</Link>}
+        </nav>
+      )}
+      {tab === 'blog' && blogId && (
+        <p className="muted">{t('news.blogLead')} <a href={`https://blog.naver.com/${blogId}`} target="_blank" rel="noopener noreferrer">{t('news.blogAll')} ↗</a></p>
+      )}
+      {posts.length === 0 ? <Empty>{t('news.empty')}</Empty> : (
+        <ul className="postlist">
+          {posts.map((p) => (
+            <li key={p.id}>
+              <Link to={path(`/${kind}/${p.id}`)}>
+                <b>{pick(p.title, lang)}</b>
+                <span className="excerpt">{pick(p.body, lang).slice(0, 80)}</span>
+                <time>{fmtDate(p.createdAt)}</time>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function PostView({ kind }: { kind: 'news' | 'life' }) {
+  const { id } = useParams();
+  const { site, lang, t, path } = useApp();
+  const p = site!.posts.find((x) => x.id === id);
+  if (!p) return <section className="band"><p>{t('err.not_found')}</p></section>;
+  const photos = p.photoIds.map((pid) => site!.photos.find((ph) => ph.id === pid)).filter(Boolean);
+  const missingZh = lang === 'zh' && !p.body.zh;
+  return (
+    <article className="band narrow">
+      <Link to={path(`/${kind}${p.type === 'blog' ? '?type=blog' : p.type === 'review' ? '?type=review' : ''}`)} className="back">← {t('post.back')}</Link>
+      <h1 className="h2">{pick(p.title, lang)}</h1>
+      <time className="muted">{fmtDate(p.createdAt)}</time>
+      {missingZh && <p className="muted">{t('post.noZh')}</p>}
+      <div className="pre prose">{pick(p.body, lang)}</div>
+      {p.externalUrl && /^https:\/\/blog\.naver\.com\//.test(p.externalUrl) && (
+        <p><a className="btn" href={p.externalUrl} target="_blank" rel="noopener noreferrer">{t('news.blogOpen')} ↗</a></p>
+      )}
+      {photos.length > 0 && <div className="gallery">{photos.map((ph) => <PhotoFigure key={ph!.id} photo={ph!} />)}</div>}
+    </article>
+  );
+}
