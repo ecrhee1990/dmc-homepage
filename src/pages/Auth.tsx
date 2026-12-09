@@ -55,6 +55,7 @@ export function Login() {
 
 export function Signup() {
   const { lang, t, path, setMe, site } = useApp();
+  const smsReady = !!site && (site.smsConfigured || site.mode === 'preview');
   const nav = useNavigate();
   const { returnTo, fallback } = useReturnTo();
   const [f, setF] = useState({ username: '', password: '', password2: '', name: '', phone: '', email: '', wechatId: '', koreanLevel: '', lang });
@@ -105,9 +106,11 @@ export function Signup() {
         <Field label={`${t('signup.phone')} *`} hint={t('signup.phoneHint')}>
           <div className="row">
             <input type="tel" inputMode="tel" autoComplete="tel-national" placeholder="010-0000-0000" value={f.phone} onChange={(e) => { set('phone')(e); setCodeInfo(null); setCode(''); }} />
-            <button type="button" className="btn ghost" disabled={busy} onClick={() => run(() => call('sendPhoneCode', { phone: f.phone })).then((r) => r && setCodeInfo(r))}>
-              {codeInfo ? t('code.resend') : t('code.send')}
-            </button>
+            {smsReady && (
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => run(() => call('sendPhoneCode', { phone: f.phone })).then((r) => r && setCodeInfo(r))}>
+                {codeInfo ? t('code.resend') : t('code.send')}
+              </button>
+            )}
           </div>
         </Field>
         {codeInfo && (
@@ -118,8 +121,8 @@ export function Signup() {
             </Field>
           </>
         )}
-        {!codeInfo && <p className="muted small">{t('code.optional')}{site?.mode === 'preview' ? '' : ''}</p>}
-        <Field label={t('signup.email')} hint={t('signup.emailHint')}>
+        {!codeInfo && <p className="muted small">{smsReady ? t('code.optional') : t('code.later')}</p>}
+        <Field label={t('signup.email')} hint={site && !site.emailConfigured && site.mode !== 'preview' ? t('signup.emailHintOff') : t('signup.emailHint')}>
           <input type="email" autoComplete="email" value={f.email} onChange={set('email')} />
         </Field>
         <Field label={t('signup.wechat')} hint={t('signup.wechatHint')}>
@@ -148,7 +151,7 @@ export function Signup() {
 }
 
 export function FindAccount() {
-  const { t, path } = useApp();
+  const { t, path, site } = useApp();
   const [phone, setPhone] = useState('');
   const [info, setInfo] = useState<{ sent: boolean; previewCode?: string } | null>(null);
   const [code, setCode] = useState('');
@@ -160,7 +163,12 @@ export function FindAccount() {
   return (
     <section className="band narrow auth">
       <h1 className="h2">{t('find.title')}</h1>
-      {!found && (
+      {site && !site.smsConfigured && site.mode !== 'preview' ? (
+        <div className="form">
+          <Alert kind="info">{t('find.smsOff')}</Alert>
+          <Link className="btn full" to={path('/contact')}>{t('find.contact')}</Link>
+        </div>
+      ) : !found && (
         <div className="form">
           <Field label={t('find.phone')}>
             <div className="row">

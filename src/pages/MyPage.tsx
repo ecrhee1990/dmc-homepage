@@ -118,7 +118,8 @@ export default function MyPage() {
 }
 
 function Profile({ member, childList, onChange }: { member: PublicMember; childList: Child[]; onChange(m: PublicMember): void }) {
-  const { t } = useApp();
+  const { t, site } = useApp();
+  const live = site?.mode !== 'preview';
   const [f, setF] = useState({ email: member.email ?? '', wechatId: member.wechatId ?? '', koreanLevel: member.koreanLevel ?? '', lang: member.preferredLang, consentPhoto: member.consents.photo });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   const [ok, setOk] = useState('');
@@ -138,10 +139,10 @@ function Profile({ member, childList, onChange }: { member: PublicMember; childL
         <dt>{t('my.phone')}</dt><dd>{member.phone.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3')} {vs(member.phoneVerified)}</dd>
         {member.email && (<><dt>{t('my.email')}</dt><dd>{member.email} {vs(member.emailVerified)}</dd></>)}
       </dl>
-      {member.phoneVerified === 'none' && (
+      {member.phoneVerified === 'none' && (!live || site?.smsConfigured) && (
         <CodeBox send={() => call('sendMyPhoneCode')} verify={(code) => call<PublicMember>('verifyMyPhone', { code }).then(onChange)} onVerified={() => undefined} />
       )}
-      {member.email && member.emailVerified === 'none' && (
+      {member.email && member.emailVerified === 'none' && (!live || site?.emailConfigured) && (
         <>
           <p className="small">{t('my.email')}</p>
           <CodeBox send={() => call('sendEmailCode')} verify={(code) => call<PublicMember>('verifyEmail', { code }).then(onChange)} onVerified={() => undefined} />
