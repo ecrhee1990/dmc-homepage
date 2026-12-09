@@ -247,7 +247,6 @@ const d: Dict = {
   'about.greeting': { ko: '인사말', zh: '致辞' },
   'about.activities': { ko: '주요 활동', zh: '主要活动' },
   'about.history': { ko: '활동 이력', zh: '活动历程' },
-  'about.historyNote': { ko: '현수막에 적힌 행사명을 그대로 적었어요.', zh: '按照横幅上的活动名称如实标注。' },
   'about.gallery': { ko: '사진 갤러리', zh: '照片集' },
   'about.credit': { ko: '현수막 표기', zh: '横幅标注' },
 

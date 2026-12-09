@@ -87,7 +87,6 @@ export default function About() {
 
       <section id="history" className="band">
         <h2 className="h2">{t('about.history')}</h2>
-        <p className="muted">{t('about.historyNote')}</p>
         {years.map((y) => (
           <div key={y || 'none'} className="tl-year">
             {y && <h3 className="year-head">{y}</h3>}
