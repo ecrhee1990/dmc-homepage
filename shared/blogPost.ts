@@ -79,12 +79,16 @@ export function parseBlogPostHtml(html: string): BlogPostParsed {
   }
   // Drop the title block inside the container so it is not repeated in the text.
   body = body.replace(/<div[^>]+class=["'][^"']*se-documentTitle[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/i, '');
+  // Each picture becomes a [[img:N]] line where it stood in the post, so it can be shown in place.
   const images: string[] = [];
-  for (const m of body.matchAll(/<img\b[^>]*>/gi)) {
-    const tag = m[0];
+  body = body.replace(/<img\b[^>]*>/gi, (tag) => {
     const src = tag.match(/data-lazy-src=["']([^"']+)["']/i)?.[1] ?? tag.match(/\ssrc=["']([^"']+)["']/i)?.[1];
     const url = src && imageUrl(src);
-    if (url && !images.includes(url)) images.push(url);
-  }
-  return { title, text: toText(body).slice(0, 20000), images: images.slice(0, 30) };
+    if (!url) return '';
+    let n = images.indexOf(url);
+    if (n < 0) { if (images.length >= 30) return ''; images.push(url); n = images.length - 1; }
+    return `<p>[[img:${n}]]</p>`;
+  });
+  const text = toText(body).replace(/\*\*/g, '').slice(0, 20000);
+  return { title, text, images };
 }

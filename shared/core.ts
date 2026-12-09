@@ -934,18 +934,27 @@ export const handlers: Record<string, Handler> = {
       if (!parsed.title && !parsed.text) throw new AppError('blog_parse_failed', 502);
       const t = iso(env);
       const photoIds: string[] = [];
+      const idOf: (string | undefined)[] = [];
       let failed = 0;
       for (const [i, url] of parsed.images.entries()) {
         try {
           const src = await env.saveUpload(await env.fetchImage(url));
           const id = env.randomId();
-          db.photos.push({ id, src, caption: { ko: parsed.title, zh: '' }, categories: [], featured: false, public: true, order: 90 + i });
+          // 'blog' marks pictures copied from a blog post; they show only inside that post.
+          db.photos.push({ id, src, caption: { ko: '', zh: '' }, categories: ['blog'], featured: false, public: true, order: 90 + i });
           photoIds.push(id);
+          idOf[i] = id;
         } catch { failed += 1; }
       }
+      const text = parsed.text.replace(/\[\[img:(\d+)\]\]\n?/g, (_, n) => (idOf[Number(n)] ? `[[photo:${idOf[Number(n)]}]]\n` : ''));
       const link = `https://blog.naver.com/${ref.blogId}/${ref.logNo}`;
       const existing = db.posts.find((p) => p.externalId === ref.logNo);
-      const data = { type, title: { ko: parsed.title, zh: '' }, body: { ko: parsed.text, zh: '' }, photoIds, published: true, updatedAt: t, externalUrl: link, externalId: ref.logNo };
+      if (existing) {
+        // Copying again replaces the pictures an earlier copy made.
+        const old = new Set(existing.photoIds);
+        db.photos = db.photos.filter((ph) => !(old.has(ph.id) && (ph.categories.includes('blog') || (!ph.categories.length && ph.caption.ko === existing.title.ko))));
+      }
+      const data = { type, title: { ko: parsed.title, zh: '' }, body: { ko: text, zh: '' }, photoIds, published: true, updatedAt: t, externalUrl: link, externalId: ref.logNo };
       let id: string;
       if (existing) { Object.assign(existing, data); id = existing.id; }
       else { id = env.randomId(); db.posts.push({ id, createdAt: t, ...data }); }

@@ -256,7 +256,7 @@ async function importBlogPostsOnce() {
   const list = JSON.parse(readFileSync(file, 'utf8')) as { url: string; type?: string }[];
   for (const it of list) {
     const logNo = it.url.match(/(\d{6,})/)?.[1];
-    if (logNo && db.posts.some((p) => p.externalId === logNo && p.type !== 'blog')) continue;
+    if (logNo && db.posts.some((p) => p.externalId === logNo && p.type !== 'blog' && p.body.ko.includes('[[photo:'))) continue;
     try {
       const { result, write } = await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'importBlogPost', it);
       if (write) save();

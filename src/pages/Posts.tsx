@@ -30,7 +30,7 @@ export function PostList({ kind }: { kind: 'news' | 'life' }) {
             <li key={p.id}>
               <Link to={path(`/${kind}/${p.id}`)}>
                 <b>{pick(p.title, lang)}</b>
-                <span className="excerpt">{pick(p.body, lang).slice(0, 80)}</span>
+                <span className="excerpt">{stripMarks(pick(p.body, lang)).slice(0, 80)}</span>
                 <time>{fmtDate(p.createdAt)}</time>
               </Link>
             </li>
@@ -41,12 +41,19 @@ export function PostList({ kind }: { kind: 'news' | 'life' }) {
   );
 }
 
+// [[photo:ID]] lines mark where a picture copied from a blog post stood.
+const PHOTO_MARK = /\[\[photo:([a-z0-9]+)\]\]/g;
+const PHOTO_SPLIT = /\[\[photo:([a-z0-9]+)\]\]/;
+export const stripMarks = (s: string) => s.replace(PHOTO_MARK, ' ').replace(/\s+/g, ' ');
+
 export function PostView({ kind }: { kind: 'news' | 'life' }) {
   const { id } = useParams();
   const { site, lang, t, path } = useApp();
   const p = site!.posts.find((x) => x.id === id);
   if (!p) return <section className="band"><p>{t('err.not_found')}</p></section>;
-  const photos = p.photoIds.map((pid) => site!.photos.find((ph) => ph.id === pid)).filter(Boolean);
+  const body = pick(p.body, lang);
+  const inline = new Set([...body.matchAll(PHOTO_MARK)].map((m) => m[1]));
+  const photos = p.photoIds.filter((pid) => !inline.has(pid)).map((pid) => site!.photos.find((ph) => ph.id === pid)).filter(Boolean);
   const missingZh = lang === 'zh' && !p.body.zh;
   return (
     <article className="band narrow">
@@ -54,7 +61,11 @@ export function PostView({ kind }: { kind: 'news' | 'life' }) {
       <h1 className="h2">{pick(p.title, lang)}</h1>
       <time className="muted">{fmtDate(p.createdAt)}</time>
       {missingZh && <p className="muted">{t('post.noZh')}</p>}
-      <div className="pre prose">{pick(p.body, lang)}</div>
+      {body.split(PHOTO_SPLIT).map((part, i) =>
+        i % 2 === 1
+          ? <PhotoFigure key={i} photo={site!.photos.find((ph) => ph.id === part)} wide />
+          : part.trim() && <div key={i} className="pre prose">{part.trim()}</div>,
+      )}
       {p.externalUrl && /^https:\/\/blog\.naver\.com\//.test(p.externalUrl) && (
         <p><a className="btn" href={p.externalUrl} target="_blank" rel="noopener noreferrer">{t('news.blogOpen')} ↗</a></p>
       )}

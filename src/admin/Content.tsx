@@ -32,10 +32,10 @@ export function AdminPosts() {
         )}
         <L10nInput label="제목" value={edit.title ?? blank()} onChange={(v) => setEdit({ ...edit, title: v })} />
         <L10nInput label="본문" value={edit.body ?? blank()} onChange={(v) => setEdit({ ...edit, body: v })} area />
-        <p className="muted small">중국어를 비워 두면 중국어 화면에는 한국어 원문과 ‘번역 준비 중’ 안내가 보여요.</p>
+        <p className="muted small">중국어를 비워 두면 중국어 화면에는 한국어 원문과 ‘번역 준비 중’ 안내가 보여요.{edit.body?.ko?.includes('[[photo:') ? ' 본문의 [[photo:…]] 줄은 블로그에서 가져온 사진이 들어가는 자리예요. 중국어 본문에도 같은 줄을 넣으면 중국어 화면에서도 그 자리에 사진이 보여요.' : ''}</p>
         <fieldset className="tags">
           <legend>함께 보일 사진</legend>
-          {photos.filter((p) => p.src).map((p) => (
+          {photos.filter((p) => p.src && (!p.categories.includes('blog') || edit.photoIds?.includes(p.id))).map((p) => (
             <label key={p.id} className={`chip-check ${edit.photoIds?.includes(p.id) ? 'on' : ''}`}>
               <input type="checkbox" checked={!!edit.photoIds?.includes(p.id)} onChange={() => setEdit({ ...edit, photoIds: edit.photoIds?.includes(p.id) ? edit.photoIds.filter((x) => x !== p.id) : [...(edit.photoIds ?? []), p.id] })} />
               {p.caption.ko || '(설명 없음)'}
@@ -210,7 +210,7 @@ export function AdminPhotos() {
       </div>
       {!data ? <p>불러오는 중…</p> : (
         <div className="gallery admin-gallery">
-          {data.map((p) => (
+          {data.filter((p) => !p.categories.includes('blog')).map((p) => (
             <button key={p.id} className="photo-btn" onClick={() => setEdit(p)}>
               <PhotoFigure photo={p} />
               <span className="photo-flags">
