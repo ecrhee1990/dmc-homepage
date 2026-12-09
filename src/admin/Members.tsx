@@ -23,7 +23,7 @@ export default function AdminMembers() {
   return (
     <div>
       <div className="filters">
-        <input type="search" placeholder="이름·아이디·전화·위챗·이메일" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
+        <input type="search" placeholder="이름(한글·중국어)·아이디·전화·위챗·이메일" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
         <select value={f.tag} onChange={(e) => setF({ ...f, tag: e.target.value })} aria-label="분류">
           <option value="">모든 분류</option>
           {Object.entries(TAGS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -41,7 +41,7 @@ export default function AdminMembers() {
             <tbody>
               {data.map((m) => (
                 <tr key={m.id} onClick={() => setOpen(m.id)} className="clickable">
-                  <td><button className="linklike" onClick={() => setOpen(m.id)}>{m.name}</button>{m.role !== 'member' && <small className="badge">{ROLE[m.role]}</small>}</td>
+                  <td><button className="linklike" onClick={() => setOpen(m.id)}>{m.name}{m.nameZh ? ` (${m.nameZh})` : ''}</button>{m.role !== 'member' && <small className="badge">{ROLE[m.role]}</small>}</td>
                   <td>{m.username}</td>
                   <td className="nowrap">{phoneFmt(m.phone)}</td>
                   <td>{m.tags.map((t) => TAGS[t] ?? t).join(', ')}</td>
@@ -77,7 +77,7 @@ function MemberDetail({ id, onBack }: { id: string; onBack(): void }) {
   return (
     <div>
       <button className="linklike" onClick={onBack}>← 회원 목록</button>
-      <h2 className="h3">{m.name} <small className="muted">{m.username}</small></h2>
+      <h2 className="h3">{m.name}{m.nameZh ? ` (${m.nameZh})` : ''} <small className="muted">{m.username}</small></h2>
       <dl className="meta">
         <dt>휴대전화</dt><dd>{phoneFmt(m.phone)} · {VS[m.phoneVerified]}</dd>
         <dt>이메일</dt><dd>{m.email ? `${m.email} · ${VS[m.emailVerified]}` : '없음'}</dd>

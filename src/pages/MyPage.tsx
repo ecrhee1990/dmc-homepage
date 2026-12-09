@@ -120,7 +120,7 @@ export default function MyPage() {
 function Profile({ member, childList, onChange }: { member: PublicMember; childList: Child[]; onChange(m: PublicMember): void }) {
   const { t, site } = useApp();
   const live = site?.mode !== 'preview';
-  const [f, setF] = useState({ email: member.email ?? '', wechatId: member.wechatId ?? '', koreanLevel: member.koreanLevel ?? '', lang: member.preferredLang, consentPhoto: member.consents.photo });
+  const [f, setF] = useState({ nameZh: member.nameZh ?? '', email: member.email ?? '', wechatId: member.wechatId ?? '', koreanLevel: member.koreanLevel ?? '', lang: member.preferredLang, consentPhoto: member.consents.photo });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   const [ok, setOk] = useState('');
   const { run, busy, error } = useAction();
@@ -136,6 +136,7 @@ function Profile({ member, childList, onChange }: { member: PublicMember; childL
       <dl className="meta">
         <dt>{t('username')}</dt><dd>{member.username}</dd>
         <dt>{t('signup.name')}</dt><dd>{member.name}</dd>
+        {member.nameZh && (<><dt>{t('signup.nameZh')}</dt><dd lang="zh-Hans">{member.nameZh}</dd></>)}
         <dt>{t('my.phone')}</dt><dd>{member.phone.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3')} {vs(member.phoneVerified)}</dd>
         {member.email && (<><dt>{t('my.email')}</dt><dd>{member.email} {vs(member.emailVerified)}</dd></>)}
       </dl>
@@ -150,6 +151,7 @@ function Profile({ member, childList, onChange }: { member: PublicMember; childL
       )}
       <form className="form" onSubmit={(e) => { e.preventDefault(); save(f); }}>
         <Field label={t('signup.email')}><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        <Field label={t('signup.nameZh')} hint={t('signup.nameZhHint')}><input lang="zh-Hans" value={f.nameZh} onChange={(e) => setF({ ...f, nameZh: e.target.value })} /></Field>
         <Field label={t('signup.wechat')}><input value={f.wechatId} onChange={(e) => setF({ ...f, wechatId: e.target.value })} /></Field>
         <Field label={t('signup.level')}>
           <select value={f.koreanLevel} onChange={(e) => setF({ ...f, koreanLevel: e.target.value as typeof f.koreanLevel })}>

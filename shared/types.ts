@@ -20,6 +20,7 @@ export interface Member {
   username: string;
   passwordHash: string;
   name: string; // Korean name (required)
+  nameZh?: string; // Chinese name (optional)
   phone: string; // Korean mobile, digits only
   phoneVerified: VerifyState;
   email?: string;

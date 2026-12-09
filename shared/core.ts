@@ -58,8 +58,9 @@ export const isKoreanMobile = (p: string) => /^01[016789]\d{7,8}$/.test(normPhon
 const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const isUsername = (u: string) => /^[a-z0-9_]{4,20}$/.test(u);
 const isPassword = (p: string) => typeof p === 'string' && p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
-// Names in Hangul or Chinese characters (Noah 2026-12-10: Chinese names are accepted too).
-const isHangulName = (n: string) => /^[가-힣㐀-䶿一-鿿·\s]{1,20}$/.test(n.trim());
+const isHangulName = (n: string) => /^[가-힣\s]{1,20}$/.test(n.trim());
+// Optional Chinese name next to the Korean one (Noah 2026-12-10).
+const isChineseName = (n: string) => /^[\u3400-\u4dbf\u4e00-\u9fff·•\s]{1,20}$/.test(n.trim());
 const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? '');
 const str = (v: unknown, max = 2000) => String(v ?? '').slice(0, max).trim();
 /** Add blog posts not seen before. Posts already here are left as staff edited them. */
@@ -297,6 +298,8 @@ export const handlers: Record<string, Handler> = {
       if (!isUsername(username)) throw new AppError('bad_username');
       if (!isPassword(a.password)) throw new AppError('bad_password');
       if (!isHangulName(str(a.name))) throw new AppError('bad_name');
+      const nameZh = str(a.nameZh, 20);
+      if (nameZh && !isChineseName(nameZh)) throw new AppError('bad_name_zh');
       if (!isKoreanMobile(phone)) throw new AppError('bad_phone');
       if (email && !isEmail(email)) throw new AppError('bad_email');
       if (!a.consentPrivacy) throw new AppError('consent_required');
@@ -313,6 +316,7 @@ export const handlers: Record<string, Handler> = {
         username,
         passwordHash: await env.hash(a.password),
         name: str(a.name, 20),
+        nameZh: nameZh || undefined,
         phone,
         phoneVerified,
         email: email || undefined,
@@ -443,6 +447,11 @@ export const handlers: Record<string, Handler> = {
       if (a.name !== undefined) {
         if (!isHangulName(str(a.name))) throw new AppError('bad_name');
         m.name = str(a.name, 20);
+      }
+      if (a.nameZh !== undefined) {
+        const nameZh = str(a.nameZh, 20);
+        if (nameZh && !isChineseName(nameZh)) throw new AppError('bad_name_zh');
+        m.nameZh = nameZh || undefined;
       }
       if (a.email !== undefined) {
         const email = str(a.email, 200).toLowerCase();
@@ -761,7 +770,7 @@ export const handlers: Record<string, Handler> = {
       return db.members
         .filter((m) => !a?.tag || m.tags.includes(a.tag))
         .filter((m) => !a?.role || m.role === a.role)
-        .filter((m) => !q || m.name.toLowerCase().includes(q) || m.username.includes(q) || (qDigits.length >= 3 && m.phone.includes(qDigits)) || (m.wechatId ?? '').toLowerCase().includes(q) || (m.email ?? '').includes(q))
+        .filter((m) => !q || m.name.toLowerCase().includes(q) || (m.nameZh ?? '').includes(q) || m.username.includes(q) || (qDigits.length >= 3 && m.phone.includes(qDigits)) || (m.wechatId ?? '').toLowerCase().includes(q) || (m.email ?? '').includes(q))
         .map((m) => ({ ...strip(m), applications: db.applications.filter((x) => x.memberId === m.id).length }))
         .sort((x, y) => y.createdAt.localeCompare(x.createdAt));
     },

@@ -58,7 +58,7 @@ export function Signup() {
   const smsReady = !!site && (site.smsConfigured || site.mode === 'preview');
   const nav = useNavigate();
   const { returnTo, fallback } = useReturnTo();
-  const [f, setF] = useState({ username: '', password: '', password2: '', name: '', phone: '', email: '', wechatId: '', koreanLevel: '', lang });
+  const [f, setF] = useState({ username: '', password: '', password2: '', name: '', nameZh: '', phone: '', email: '', wechatId: '', koreanLevel: '', lang });
   const [code, setCode] = useState('');
   const [codeInfo, setCodeInfo] = useState<{ sent: boolean; previewCode?: string } | null>(null);
   const [avail, setAvail] = useState<boolean | null>(null);
@@ -102,6 +102,9 @@ export function Signup() {
         </Field>
         <Field label={`${t('signup.name')} *`} hint={t('signup.nameHint')}>
           <input autoComplete="name" lang="ko" value={f.name} onChange={set('name')} />
+        </Field>
+        <Field label={t('signup.nameZh')} hint={t('signup.nameZhHint')}>
+          <input lang="zh-Hans" value={f.nameZh} onChange={set('nameZh')} />
         </Field>
         <Field label={`${t('signup.phone')} *`} hint={t('signup.phoneHint')}>
           <div className="row">
