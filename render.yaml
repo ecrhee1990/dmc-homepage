@@ -3,7 +3,7 @@ services:
   - type: web
     name: dmc-homepage
     runtime: docker
-    plan: starter
+    plan: 0.5c-512mb
     region: singapore
     healthCheckPath: /api/health
     disk:
