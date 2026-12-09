@@ -1109,6 +1109,7 @@ export const handlers: Record<string, Handler> = {
       const purchases: AcctPurchase[] = [];
       let missingFiles = 0;
       for (const p of st.purchases) {
+        if (p.deleted || p.mergedInto) continue; // removed or merged into another record on the old site
         const payments = (Array.isArray(p.payments) ? p.payments : []).map((x: any) => ({
           id: str(x.id, 60) || c.env.randomId(), date: isDate(x.date) ? x.date : str(p.lastReimbursedDate, 10), amount: money(x.amount), fee: money(x.fee),
         }));

@@ -216,7 +216,25 @@ async function importAccountingOnce() {
   if (write) save();
   console.log('acct import done:', JSON.stringify(result));
 }
+// Fix for the first live import (2026-12-09): two old-site records that had been merged into
+// '탕비실 정리함 티박스 · 종이컵 휴지통 & 17곡쑥차' (repaid 2026-11-20) were imported as unpaid. Void them.
+const MERGED_ON_OLD_SITE = ['6faf577b-c169-4246-b6b4-c96833d3e297', '829fd879-4424-43e8-bf5d-22b1510e4537'];
+function voidMergedOnce() {
+  const A = db.acct;
+  if (!A) return;
+  const drop = A.purchases.filter((p) => MERGED_ON_OLD_SITE.includes(p.id) && !p.payments.length);
+  if (!drop.length) return;
+  A.purchases = A.purchases.filter((p) => !drop.includes(p));
+  const at = new Date().toISOString();
+  for (const p of drop) {
+    A.voided.push({ ...p, updatedAt: at });
+    A.audit.unshift({ id: randomBytes(12).toString('hex'), at, actor: '시스템', detail: `기존 사이트에서 합쳐진 중복 항목 정리: ${p.description} ${p.amount.toLocaleString('ko-KR')}원` });
+  }
+  save();
+  console.log(`acct: voided ${drop.length} merged duplicate(s)`);
+}
 await (queue = queue.then(() => importAccountingOnce().catch((e) => console.warn('acct import failed:', e instanceof AppError ? e.code : e))));
+voidMergedOnce();
 if (BLOG_MIN > 0) {
   setTimeout(blogSync, 5_000);
   setInterval(blogSync, BLOG_MIN * 60_000).unref();
