@@ -331,7 +331,6 @@ const d: Dict = {
   'contact.email': { ko: '이메일', zh: '邮箱' },
   'contact.hours': { ko: '운영시간', zh: '开放时间' },
   'contact.map': { ko: '네이버 지도에서 보기', zh: '在Naver地图中查看' },
-  'contact.mapAddr': { ko: '주소로 지도 찾기', zh: '按地址查找' },
   'contact.copy': { ko: '주소 복사', zh: '复制地址' },
   'contact.copied': { ko: '주소를 복사했어요.', zh: '地址已复制。' },
   'contact.addrKo': { ko: '', zh: '韩文地址（打车或导航时出示）' },

@@ -238,13 +238,15 @@ const STORY_V1: L10n = {
   zh: '多文化幸福中心，诞生于外国人支援机构「대한외국인지원센터」与中文教育机构「이지중국어」一路同行的足迹之上。\n\n「이지중국어」是从帮助外国居民的「대한외국인지원센터」分立出来的团体。此后，两个团体既各自努力，也携手合作。「이지중국어」通过儿童中文趣味课堂和寒假中文营，让孩子们在快乐中接触两种语言、两种文化；「대한외국인지원센터」则通过外国人韩语演讲大赛和中秋庆典，把外国居民和邻居们联系在一起。儿童中文营、家庭冬令营等许多活动，也由两个团体互相主办、承办，共同完成。\n\n最近，「이지중국어」更名为多文化幸福中心，在安山元谷洞重新出发。新的名字承载着希望不同文化共同幸福的心愿。\n\n「대한외국인지원센터」至今仍在为外国居民开展活动，也是与多文化幸福中心继续同行的可靠伙伴。感谢一路同行的家庭、老师、志愿者和支持我们的机构，才有了今天的中心。今后，我们将继续在元谷洞，与外国居民、多文化家庭以及所有邻居一起，建设共同幸福的社区。',
 };
 
-export const ADDRESS: L10n = { ko: '경기도 안산시 단원구 원선로 11, 4층', zh: '京畿道安山市檀园区 원선로 11，4楼' };
+export const ADDRESS: L10n = { ko: '경기도 안산시 단원구 원선로 11, 4층', zh: '京畿道安山市檀园区 원선로（Wonseon-ro）11号 4楼' };
+const ADDRESS_ZH_V1 = '京畿道安山市檀园区 원선로 11，4楼';
 export const MAP_URL = `https://map.naver.com/p/search/${encodeURIComponent('다문화행복센터')}`;
 
 /** Fill fields added after a data file was first created. */
 export function upgradeDb(db: DB): DB {
   if (!db.settings.story || db.settings.story.ko === STORY_V1.ko) db.settings.story = { ...STORY };
   if (!db.settings.address?.ko) db.settings.address = { ...ADDRESS };
+  else if (db.settings.address.zh === ADDRESS_ZH_V1) db.settings.address.zh = ADDRESS.zh;
   if (!db.settings.mapUrl) db.settings.mapUrl = MAP_URL;
   if (db.settings.blogId === undefined) db.settings.blogId = 'happy_multiculture';
   return db;

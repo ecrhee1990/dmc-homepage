@@ -41,7 +41,6 @@ export default function Contact() {
           </dl>
           <div className="row wrap">
             {s.mapUrl && <a className="btn" href={s.mapUrl} target="_blank" rel="noopener noreferrer">{t('contact.map')} ↗</a>}
-            {s.address.ko && <a className="btn ghost" href={`https://map.naver.com/p/search/${encodeURIComponent(s.address.ko.split(',')[0])}`} target="_blank" rel="noopener noreferrer">{t('contact.mapAddr')} ↗</a>}
             {s.address.ko && <button type="button" className="btn ghost" onClick={() => navigator.clipboard?.writeText(s.address.ko).then(() => setCopied(true), () => {})}>{t('contact.copy')}</button>}
           </div>
           {copied && <p className="muted small" role="status">{t('contact.copied')}</p>}
