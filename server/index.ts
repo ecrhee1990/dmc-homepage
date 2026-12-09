@@ -3,7 +3,7 @@
 import express from 'express';
 import { randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AppError, createDb, dispatch, resolveActor, type Env } from '../shared/core';
 import { upgradeDb } from '../shared/seed';
@@ -193,6 +193,30 @@ function blogSync() {
   });
 }
 const SYSTEM_ACTOR = () => db.members.find((m) => m.role === 'super') ?? null;
+
+// One-time accounting import: if import/acct.json is in the deployed code and the books are empty,
+// load it (with receipts from import/receipts/) as the first super admin. Remove the folder afterwards.
+async function importAccountingOnce() {
+  const dir = path.join(ROOT, 'import');
+  const file = path.join(dir, 'acct.json');
+  if (!existsSync(file)) return;
+  const A = db.acct;
+  if (A && (A.purchases.length || A.bank.length)) { console.log('acct import skipped: books not empty'); return; }
+  const files: Record<string, string> = {};
+  const rdir = path.join(dir, 'receipts');
+  if (existsSync(rdir)) {
+    for (const name of readdirSync(rdir)) {
+      const buf = readFileSync(path.join(rdir, name));
+      const sig = buf.subarray(0, 4).toString('latin1');
+      const type = sig.startsWith('%PDF') ? 'application/pdf' : buf[0] === 0x89 ? 'image/png' : buf[0] === 0xff ? 'image/jpeg' : '';
+      if (type) files[name.replace(/\.[a-z]+$/i, '')] = `data:${type};base64,${buf.toString('base64')}`;
+    }
+  }
+  const { result, write } = await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'acctImport', { data: JSON.parse(readFileSync(file, 'utf8')), files });
+  if (write) save();
+  console.log('acct import done:', JSON.stringify(result));
+}
+await (queue = queue.then(() => importAccountingOnce().catch((e) => console.warn('acct import failed:', e instanceof AppError ? e.code : e))));
 if (BLOG_MIN > 0) {
   setTimeout(blogSync, 5_000);
   setInterval(blogSync, BLOG_MIN * 60_000).unref();
