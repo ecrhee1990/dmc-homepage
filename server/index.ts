@@ -65,13 +65,25 @@ const env: Env = {
   },
   now: () => Date.now(),
   async fetchText(url) {
-    // Only the Naver blog RSS host is fetched, with a timeout and a size cap.
-    if (!url.startsWith('https://rss.blog.naver.com/')) throw new Error('host not allowed');
-    const r = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { 'User-Agent': 'center-homepage/1.0' } });
+    // Only the Naver blog RSS feed and single blog post pages are fetched, with a timeout and a size cap.
+    if (!url.startsWith('https://rss.blog.naver.com/') && !url.startsWith('https://m.blog.naver.com/PostView.naver?')) throw new Error('host not allowed');
+    const r = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { 'User-Agent': url.includes('PostView') ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' : 'center-homepage/1.0' } });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const text = await r.text();
     if (text.length > 3_000_000) throw new Error('feed too large');
     return text;
+  },
+  async fetchImage(url) {
+    // Pictures of the center's own blog posts (Naver image hosts only), max 10 MB.
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || !/(^|\.)pstatic\.net$/.test(u.hostname)) throw new Error('host not allowed');
+    const r = await fetch(u, { signal: AbortSignal.timeout(20_000), headers: { Referer: 'https://blog.naver.com/', 'User-Agent': 'Mozilla/5.0 (center-homepage)' } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const type = (r.headers.get('content-type') ?? '').split(';')[0].trim();
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(type)) throw new Error(`not an image: ${type}`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 10_000_000) throw new Error('image too large');
+    return `data:${type};base64,${buf.toString('base64')}`;
   },
 };
 
@@ -235,6 +247,26 @@ function voidMergedOnce() {
 }
 await (queue = queue.then(() => importAccountingOnce().catch((e) => console.warn('acct import failed:', e instanceof AppError ? e.code : e))));
 voidMergedOnce();
+
+// One-time copies of blog posts listed in import/blog-posts.json ([{ "url": "...", "type": "life" }]).
+// A post that was already copied (same blog number, not a plain blog link) is skipped.
+async function importBlogPostsOnce() {
+  const file = path.join(ROOT, 'import', 'blog-posts.json');
+  if (!existsSync(file)) return;
+  const list = JSON.parse(readFileSync(file, 'utf8')) as { url: string; type?: string }[];
+  for (const it of list) {
+    const logNo = it.url.match(/(\d{6,})/)?.[1];
+    if (logNo && db.posts.some((p) => p.externalId === logNo && p.type !== 'blog')) continue;
+    try {
+      const { result, write } = await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'importBlogPost', it);
+      if (write) save();
+      console.log('blog post copied:', JSON.stringify(result));
+    } catch (e) {
+      console.warn('blog post copy failed:', it.url, e instanceof AppError ? e.code : e);
+    }
+  }
+}
+queue = queue.then(() => importBlogPostsOnce());
 if (BLOG_MIN > 0) {
   setTimeout(blogSync, 5_000);
   setInterval(blogSync, BLOG_MIN * 60_000).unref();

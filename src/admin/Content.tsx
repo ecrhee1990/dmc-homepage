@@ -85,6 +85,34 @@ function BlogSync({ onDone }: { onDone(): void }) {
       <button className="btn ghost" disabled={busy} onClick={() => run(() => call<{ added: number; seen: number }>('syncBlog')).then((r) => { if (r) { setMsg(`블로그 글 ${r.seen}개 확인, 새 글 ${r.added}개를 가져왔어요.`); onDone(); } })}>지금 가져오기</button>
       <Alert kind="ok">{msg}</Alert>
       <Alert kind="error">{error}</Alert>
+      <BlogCopy onDone={onDone} />
+    </div>
+  );
+}
+
+// Copy one whole blog post (text and pictures) into a homepage post.
+function BlogCopy({ onDone }: { onDone(): void }) {
+  const { run, busy, error } = useAction();
+  const [url, setUrl] = useState('');
+  const [type, setType] = useState<'life' | 'notice' | 'review'>('life');
+  const [msg, setMsg] = useState('');
+  return (
+    <div className="blog-copy">
+      <p><b>블로그 글 통째로 옮기기</b></p>
+      <p className="muted small">센터 블로그 글 주소를 넣으면 제목, 본문, 사진을 그대로 복사해 홈페이지 글로 만들어요. 중국어 칸은 비어 있으니 필요하면 편집에서 넣어 주세요.</p>
+      <div className="row">
+        <input type="url" placeholder="https://blog.naver.com/…/글번호" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <select value={type} onChange={(e) => setType(e.target.value as typeof type)}>
+          <option value="life">생활정보</option>
+          <option value="notice">센터 소식 (공지)</option>
+          <option value="review">활동 후기</option>
+        </select>
+        <button className="btn" disabled={busy || !url} onClick={() => run(() => call<{ title: string; chars: number; images: number; failed: number }>('importBlogPost', { url, type })).then((r) => {
+          if (r) { setMsg(`옮겼어요: “${r.title}” · 글 ${r.chars}자 · 사진 ${r.images}장${r.failed ? ` (사진 ${r.failed}장은 못 가져왔어요)` : ''}`); setUrl(''); onDone(); }
+        })}>{busy ? '옮기는 중…' : '옮기기'}</button>
+      </div>
+      <Alert kind="ok">{msg}</Alert>
+      <Alert kind="error">{error}</Alert>
     </div>
   );
 }

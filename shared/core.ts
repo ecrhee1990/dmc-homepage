@@ -3,11 +3,12 @@
 // same code against test data in localStorage.
 import type {
   Accounting, AcctBank, AcctFile, AcctPurchase,
-  AppStatus, Application, Certificate, Child, DB, L10n, Member, Photo, Post, Program, PublicMember,
+  AppStatus, Application, Certificate, Child, DB, L10n, Member, Photo, Post, PostType, Program, PublicMember,
   Role, Settings, SiteInfo, VerifyState, VolunteerLog,
 } from './types';
 import { seed } from './seed';
 import { blogFeedUrl, isBlogId, parseNaverRss, type BlogItem } from './blog';
+import { blogPostViewUrl, parseBlogPostHtml, parseBlogUrl } from './blogPost';
 
 export interface Env {
   mode: 'preview' | 'live';
@@ -25,6 +26,8 @@ export interface Env {
   savePrivate?(dataUrl: string): Promise<string>;
   /** Fetch a public text resource (server only; the preview has none). */
   fetchText?(url: string): Promise<string>;
+  /** Fetch a public image (server only) and return it as a data URL. */
+  fetchImage?(url: string): Promise<string>;
   now(): number;
 }
 
@@ -913,6 +916,40 @@ export const handlers: Record<string, Handler> = {
       let xml: string;
       try { xml = await env.fetchText(blogFeedUrl(id)); } catch { throw new AppError('blog_fetch_failed', 502); }
       return mergeBlogItems(db, parseNaverRss(xml, id), env);
+    },
+  },
+  // Copy one post of the center's own Naver blog (text + pictures) into a homepage post (Noah 2026-12-10).
+  importBlogPost: {
+    level: 'staff',
+    write: true,
+    fn: async ({ db, env }, a) => {
+      if (!env.fetchText || !env.fetchImage) throw new AppError('blog_preview');
+      const ref = parseBlogUrl(str(a?.url, 500));
+      if (!ref) throw new AppError('blog_bad_url');
+      if (ref.blogId.toLowerCase() !== (db.settings.blogId ?? '').toLowerCase()) throw new AppError('blog_not_own');
+      const type: PostType = (['life', 'notice', 'review'] as const).includes(a?.type) ? a.type : 'life';
+      let html: string;
+      try { html = await env.fetchText(blogPostViewUrl(ref.blogId, ref.logNo)); } catch { throw new AppError('blog_fetch_failed', 502); }
+      const parsed = parseBlogPostHtml(html);
+      if (!parsed.title && !parsed.text) throw new AppError('blog_parse_failed', 502);
+      const t = iso(env);
+      const photoIds: string[] = [];
+      let failed = 0;
+      for (const [i, url] of parsed.images.entries()) {
+        try {
+          const src = await env.saveUpload(await env.fetchImage(url));
+          const id = env.randomId();
+          db.photos.push({ id, src, caption: { ko: parsed.title, zh: '' }, categories: [], featured: false, public: true, order: 90 + i });
+          photoIds.push(id);
+        } catch { failed += 1; }
+      }
+      const link = `https://blog.naver.com/${ref.blogId}/${ref.logNo}`;
+      const existing = db.posts.find((p) => p.externalId === ref.logNo);
+      const data = { type, title: { ko: parsed.title, zh: '' }, body: { ko: parsed.text, zh: '' }, photoIds, published: true, updatedAt: t, externalUrl: link, externalId: ref.logNo };
+      let id: string;
+      if (existing) { Object.assign(existing, data); id = existing.id; }
+      else { id = env.randomId(); db.posts.push({ id, createdAt: t, ...data }); }
+      return { id, title: parsed.title, chars: parsed.text.length, images: photoIds.length, failed };
     },
   },
   adminPhotos: {
