@@ -157,8 +157,8 @@ const d: Dict = {
   'signup.available': { ko: '쓸 수 있는 아이디예요', zh: '该用户名可以使用' },
   'signup.passwordHint': { ko: '8자 이상, 영문과 숫자 포함', zh: '至少8位，需包含字母和数字' },
   'signup.password2': { ko: '비밀번호 확인', zh: '确认密码' },
-  'signup.name': { ko: '이름 (한글)', zh: '姓名（韩文）' },
-  'signup.nameHint': { ko: '한글로 적어 주세요. 예: 왕리', zh: '请用韩文填写，例如：왕리' },
+  'signup.name': { ko: '이름 (한글 또는 중국어)', zh: '姓名（韩文或中文）' },
+  'signup.nameHint': { ko: '한글이나 중국어로 적어 주세요. 예: 왕리, 王丽', zh: '可用韩文或中文填写，例如：왕리、王丽' },
   'signup.phone': { ko: '휴대전화 (한국 번호)', zh: '手机号（韩国号码）' },
   'signup.phoneHint': { ko: '010으로 시작하는 번호', zh: '以010开头的号码' },
   'signup.email': { ko: '이메일 (선택)', zh: '电子邮箱（选填）' },
@@ -268,10 +268,9 @@ const d: Dict = {
   'post.back': { ko: '목록으로', zh: '返回列表' },
 
   'about.story': { ko: '센터가 걸어온 길', zh: '中心的发展历程' },
-  'about.root1': { ko: '대한외국인지원센터', zh: '대한외국인지원센터（外国人支援机构）' },
-  'about.root2': { ko: '이지중국어 분리 · 두 단체가 함께 활동', zh: '이지중국어 分立 · 两个团体携手活动' },
+  'about.root1': { ko: '대한외국인지원센터', zh: '大韩外国人支援中心' },
   'about.rootsNow': { ko: '다문화행복센터 · 안산에서 새 출발', zh: '多文化幸福中心 · 在安山重新出发' },
-  'about.rootsPartner': { ko: '대한외국인지원센터는 지금도 함께하는 협력 기관이에요.', zh: '대한외국인지원센터至今仍是我们的合作伙伴。' },
+  'about.rootsRename': { ko: '이름을 바꾸고', zh: '更名' },
 
   'counsel.title': { ko: '한국 생활 상담', zh: '韩国生活咨询' },
   'counsel.lead': {
@@ -360,7 +359,7 @@ const d: Dict = {
   'err.bad_username': { ko: '아이디는 영문 소문자·숫자·밑줄 4~20자로 만들어 주세요.', zh: '用户名须为4~20位小写字母、数字或下划线。' },
   'err.bad_password': { ko: '비밀번호는 8자 이상, 영문과 숫자를 함께 넣어 주세요.', zh: '密码至少8位，并需同时包含字母和数字。' },
   'err.password_mismatch': { ko: '비밀번호가 서로 달라요.', zh: '两次输入的密码不一致。' },
-  'err.bad_name': { ko: '이름을 한글로 적어 주세요.', zh: '请用韩文填写姓名。' },
+  'err.bad_name': { ko: '이름을 한글이나 중국어로 적어 주세요.', zh: '请用韩文或中文填写姓名。' },
   'err.bad_phone': { ko: '한국 휴대전화 번호(010…)를 정확히 적어 주세요.', zh: '请正确填写韩国手机号（010…）。' },
   'err.bad_email': { ko: '이메일 주소를 확인해 주세요.', zh: '请检查邮箱地址。' },
   'err.consent_required': { ko: '필수 동의 항목에 동의해 주세요.', zh: '请同意必填的同意事项。' },

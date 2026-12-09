@@ -49,11 +49,8 @@ export default function About() {
           <h2 className="h2">{t('about.story')}</h2>
           <div className="roots" aria-hidden="true">
             <span className="root-old">{t('about.root1')}</span>
-            <span className="root-arrow">↓</span>
-            <span className="root-old">{t('about.root2')}</span>
-            <span className="root-arrow">↓</span>
+            <span className="root-arrow">↓ <small>{t('about.rootsRename')}</small></span>
             <span className="root-now">{t('about.rootsNow')}</span>
-            <span className="muted small">{t('about.rootsPartner')}</span>
           </div>
           <p className="pre prose">{pick(s.story, lang)}</p>
         </div>

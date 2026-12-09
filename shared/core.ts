@@ -58,7 +58,8 @@ export const isKoreanMobile = (p: string) => /^01[016789]\d{7,8}$/.test(normPhon
 const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const isUsername = (u: string) => /^[a-z0-9_]{4,20}$/.test(u);
 const isPassword = (p: string) => typeof p === 'string' && p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
-const isHangulName = (n: string) => /^[가-힣\s]{1,20}$/.test(n.trim());
+// Names in Hangul or Chinese characters (Noah 2026-12-10: Chinese names are accepted too).
+const isHangulName = (n: string) => /^[가-힣㐀-䶿一-鿿·\s]{1,20}$/.test(n.trim());
 const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? '');
 const str = (v: unknown, max = 2000) => String(v ?? '').slice(0, max).trim();
 /** Add blog posts not seen before. Posts already here are left as staff edited them. */
