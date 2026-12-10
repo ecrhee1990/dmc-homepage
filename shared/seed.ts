@@ -228,9 +228,16 @@ export const PHOTOS: Photo[] = [
 ];
 
 export const STORY: L10n = {
+  ko: '다문화행복센터는 대한외국인지원센터에서 출발했습니다.\n\n2018년 다문화가정과 외국인 가정을 위한 프로그램으로 첫걸음을 뗐고, 2022년 대한외국인지원센터가 정식으로 출범했습니다. 외국인 한국어 말하기 대회와 한가위 잔치로 외국인 주민과 이웃을 이었고, 어린이 중국어 놀이교실과 겨울방학 캠프로 아이들이 두 언어와 두 문화를 즐겁게 만나게 했습니다.\n\n그리고 2026년, 대한외국인지원센터에서 분리해 안산에 다문화행복센터로 자리 잡았습니다. 새 이름에는 서로 다른 문화가 함께 행복하기를 바라는 마음을 담았습니다.\n\n그동안 함께해 주신 가정과 선생님, 자원봉사자, 후원해 주신 기관 덕분에 오늘의 센터가 있습니다. 앞으로도 안산에서 외국인 주민과 다문화가정, 그리고 모든 이웃이 함께 행복한 마을을 만들어 가겠습니다.',
+  zh: '多文化幸福中心源自大韩外国人支援中心。\n\n2018年，我们从为多文化家庭和外国人家庭开设的项目起步；2022年，大韩外国人支援中心正式成立。我们通过外国人韩语演讲大赛和中秋庆典，把外国居民和邻居们联系在一起；通过儿童中文趣味课堂和寒假营，让孩子们在快乐中接触两种语言、两种文化。\n\n2026年，我们从大韩外国人支援中心分立出来，以多文化幸福中心之名扎根安山。新的名字承载着希望不同文化共同幸福的心愿。\n\n感谢一路同行的家庭、老师、志愿者和支持我们的机构，才有了今天的中心。今后，我们将继续在安山，与外国居民、多文化家庭以及所有邻居一起，建设共同幸福的社区。',
+};
+
+// Previous default story ("renamed" wording), replaced if still unedited.
+const STORY_V2: L10n = {
   ko: '다문화행복센터의 전신은 대한외국인지원센터입니다.\n\n대한외국인지원센터는 외국인 주민과 다문화가정이 한국에서 함께 어울려 살 수 있도록 여러 활동을 이어 왔습니다. 외국인 한국어 말하기 대회와 한가위 잔치로 외국인 주민과 이웃을 이었고, 어린이 중국어 놀이교실과 겨울방학 캠프로 아이들이 두 언어와 두 문화를 즐겁게 만나게 했습니다.\n\n그리고 최근, 대한외국인지원센터는 다문화행복센터로 이름을 바꾸고 안산 원곡동에서 새롭게 출발했습니다. 새 이름에는 서로 다른 문화가 함께 행복하기를 바라는 마음을 담았습니다.\n\n그동안 함께해 주신 가정과 선생님, 자원봉사자, 후원해 주신 기관 덕분에 오늘의 센터가 있습니다. 앞으로도 원곡동에서 외국인 주민과 다문화가정, 그리고 모든 이웃이 함께 행복한 마을을 만들어 가겠습니다.',
   zh: '多文化幸福中心的前身是大韩外国人支援中心。\n\n大韩外国人支援中心一直为外国居民和多文化家庭开展各种活动，帮助大家在韩国融洽地生活在一起。我们通过外国人韩语演讲大赛和中秋庆典，把外国居民和邻居们联系在一起；通过儿童中文趣味课堂和寒假营，让孩子们在快乐中接触两种语言、两种文化。\n\n最近，大韩外国人支援中心更名为多文化幸福中心，在安山元谷洞重新出发。新的名字承载着希望不同文化共同幸福的心愿。\n\n感谢一路同行的家庭、老师、志愿者和支持我们的机构，才有了今天的中心。今后，我们将继续在元谷洞，与外国居民、多文化家庭以及所有邻居一起，建设共同幸福的社区。',
 };
+
 
 // Earlier story text (partner wording), replaced in data files that still hold it unchanged.
 const STORY_V1: L10n = {
@@ -244,7 +251,7 @@ export const MAP_URL = `https://map.naver.com/p/search/${encodeURIComponent('다
 
 /** Fill fields added after a data file was first created. */
 export function upgradeDb(db: DB): DB {
-  if (!db.settings.story || db.settings.story.ko === STORY_V1.ko) db.settings.story = { ...STORY };
+  if (!db.settings.story || [STORY_V1.ko, STORY_V2.ko].includes(db.settings.story.ko)) db.settings.story = { ...STORY };
   if (!db.settings.address?.ko) db.settings.address = { ...ADDRESS };
   else if (db.settings.address.zh === ADDRESS_ZH_V1) db.settings.address.zh = ADDRESS.zh;
   if (!db.settings.mapUrl) db.settings.mapUrl = MAP_URL;

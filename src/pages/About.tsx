@@ -3,6 +3,7 @@ import { useApp } from '../App';
 import { PhotoFigure } from '../components/ui';
 import { pick } from '../i18n';
 import { fullLogoUrl } from '../App';
+import { MILESTONES } from '../../shared/milestones';
 
 export default function About() {
   const { site, lang, t, path } = useApp();
@@ -12,7 +13,7 @@ export default function About() {
   const history = photos
     .filter((p) => p.categories.includes('history'))
     .sort((a, b) => (b.year ?? '').localeCompare(a.year ?? '') || (b.date ?? '').localeCompare(a.date ?? '') || a.order - b.order);
-  const years = [...new Set(history.map((p) => p.year ?? ''))];
+  const years = [...new Set([...history.map((p) => p.year ?? ''), ...MILESTONES.map((m) => m.year)])].sort((a, b) => (b || '0').localeCompare(a || '0'));
   const photoFor = (cat: string) => photos.find((p) => p.src && p.categories.includes(cat));
   const programsBy = (cat: string) => site!.programs.filter((p) => p.category === cat);
   const acts: [string, string, string?][] = [
@@ -90,7 +91,12 @@ export default function About() {
         {years.map((y) => (
           <div key={y || 'none'} className="tl-year">
             {y && <h3 className="year-head">{y}</h3>}
-            <ol className="timeline">
+            {MILESTONES.some((m) => m.year === y) && (
+              <ul className="milestones">
+                {MILESTONES.filter((m) => m.year === y).map((m) => <li key={m.text.ko}>{pick(m.text, lang)}</li>)}
+              </ul>
+            )}
+            {history.some((p) => (p.year ?? '') === y) && <ol className="timeline">
               {history.filter((p) => (p.year ?? '') === y).map((p) => (
                 <li key={p.id}>
                   <div className="tl-text">
@@ -99,7 +105,7 @@ export default function About() {
                   <PhotoFigure photo={{ ...p, caption: { ko: '', zh: '' } }} />
                 </li>
               ))}
-            </ol>
+            </ol>}
           </div>
         ))}
       </section>

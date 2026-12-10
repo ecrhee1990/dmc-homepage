@@ -270,7 +270,7 @@ const d: Dict = {
   'about.title': { ko: '센터 소개', zh: '中心介绍' },
   'about.greeting': { ko: '인사말', zh: '致辞' },
   'about.activities': { ko: '주요 활동', zh: '主要活动' },
-  'about.history': { ko: '활동 이력', zh: '活动历程' },
+  'about.history': { ko: '연혁', zh: '沿革' },
   'about.gallery': { ko: '사진 갤러리', zh: '照片集' },
   'about.credit': { ko: '현수막 표기', zh: '横幅标注' },
 
@@ -288,9 +288,9 @@ const d: Dict = {
   'post.back': { ko: '목록으로', zh: '返回列表' },
 
   'about.story': { ko: '센터가 걸어온 길', zh: '中心的发展历程' },
-  'about.root1': { ko: '대한외국인지원센터', zh: '大韩外国人支援中心' },
-  'about.rootsNow': { ko: '다문화행복센터 · 안산에서 새 출발', zh: '多文化幸福中心 · 在安山重新出发' },
-  'about.rootsRename': { ko: '이름을 바꾸고', zh: '更名' },
+  'about.root1': { ko: '대한외국인지원센터 (2022 출범)', zh: '大韩外国人支援中心（2022年成立）' },
+  'about.rootsNow': { ko: '다문화행복센터 (2026)', zh: '多文化幸福中心（2026）' },
+  'about.rootsRename': { ko: '분리해 안산에 자리 잡고', zh: '分立后扎根安山' },
 
   'counsel.title': { ko: '한국 생활 상담', zh: '韩国生活咨询' },
   'counsel.lead': {
