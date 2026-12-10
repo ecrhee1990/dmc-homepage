@@ -13,6 +13,7 @@ import AdminReport from './Report';
 import { AdminPosts, AdminPhotos } from './Content';
 import { AdminSettings, AdminCertificates } from './Settings';
 import AdminAccounting from './Accounting';
+import AdminSms from './Sms';
 
 const TABS: [string, string, boolean?][] = [
   ['', '신청 관리'],
@@ -24,6 +25,7 @@ const TABS: [string, string, boolean?][] = [
   ['posts', '게시글'],
   ['photos', '사진'],
   ['inquiries', '상담·문의'],
+  ['sms', '단체 문자', true],
   ['accounting', '회계', true],
   ['settings', '센터 정보·설정', true],
 ];
@@ -56,6 +58,7 @@ export default function Admin() {
         <Route path="photos" element={<AdminPhotos />} />
         <Route path="inquiries" element={<Inquiries />} />
         {isSuper && <Route path="accounting" element={<AdminAccounting />} />}
+        {isSuper && <Route path="sms" element={<AdminSms />} />}
         {isSuper && <Route path="settings" element={<AdminSettings />} />}
       </Routes>
     </section>

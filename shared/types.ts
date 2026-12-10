@@ -31,7 +31,7 @@ export interface Member {
   preferredLang: Lang;
   role: Role;
   tags: MemberTag[];
-  consents: { privacyAt: string; photo: boolean; photoAt: string };
+  consents: { privacyAt: string; photo: boolean; photoAt: string; sms?: boolean; smsAt?: string }; // sms: agreed to news/promotion texts
   region?: Region; // last place given when applying (fills the next form)
   createdAt: string;
   adminMemo?: string;
@@ -243,6 +243,20 @@ export interface DB {
   codes: VerifyCode[];
   authSessions: AuthSession[];
   acct?: Accounting;
+  smsLog?: SmsCampaign[];
+}
+
+/** One group text sent from admin › 단체 문자. */
+export interface SmsCampaign {
+  id: string;
+  at: string;
+  by: string; // admin name
+  kind: 'news' | 'program'; // news = 소식·홍보 (opted-in members only), program = 신청자 안내
+  target: string; // human-readable who it went to
+  text: string;
+  total: number;
+  sent: number;
+  failed: number;
 }
 
 // ---------- accounting (최고관리자 only) ----------

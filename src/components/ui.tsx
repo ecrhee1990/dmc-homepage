@@ -154,6 +154,7 @@ export function useLoad<T>(method: string, args?: unknown, deps: unknown[] = [])
   const [error, setError] = useState('');
   const [n, setN] = useState(0);
   useEffect(() => {
+    if (!method) { setData(null); return; } // nothing to load yet
     let alive = true;
     call<T>(method, args)
       .then((d) => alive && (setData(d), setError('')))

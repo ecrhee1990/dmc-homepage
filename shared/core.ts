@@ -3,6 +3,8 @@
 // same code against test data in localStorage.
 import { CITIES, REGIONS, REGION_WRITE_IN } from './regions';
 import type {
+  SmsCampaign,
+  MemberTag,
   ProgramStatus,
   Region,
   Accounting, AcctBank, AcctFile, AcctPurchase,
@@ -228,6 +230,22 @@ function cleanRegion(v: any): Region {
   return { code, city };
 }
 
+/** Who a group text goes to. news: members who agreed to texts (optionally by tag / region);
+ *  program: everyone with a pending or approved application to that program (a notice about it). */
+function smsTargets(db: DB, a: any): { list: Member[]; target: string; kind: 'news' | 'program' } {
+  if (a?.kind === 'program') {
+    const p = need(db.programs.find((x) => x.id === a.programId));
+    const statuses = a.includePending === false ? ['approved'] : ['pending', 'approved'];
+    const ids = new Set(db.applications.filter((x) => x.programId === p.id && statuses.includes(x.status)).map((x) => x.memberId));
+    return { list: db.members.filter((m) => ids.has(m.id) && m.phone), target: `${p.title.ko} 신청자 (${statuses.length === 2 ? '접수·승인' : '승인'})`, kind: 'program' };
+  }
+  const tag = str(a?.tag, 30);
+  const region = str(a?.region, 20);
+  const list = db.members.filter((m) => m.consents.sms && m.phone && (!tag || m.tags.includes(tag as MemberTag)) && (!region || m.region?.code === region));
+  const bits = ['문자 수신 동의 회원', tag && `분류 ${tag}`, region && `지역 ${REGIONS.find((r) => r.code === region)?.name.ko ?? region}`].filter(Boolean);
+  return { list, target: bits.join(' · '), kind: 'news' };
+}
+
 const koreaDate = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
 
 /** Status as visitors see it today: 모집 중 turns into 모집 예정 / 모집 마감 by the recruiting dates, and any
@@ -377,7 +395,7 @@ export const handlers: Record<string, Handler> = {
         region,
         role: 'member',
         tags: [],
-        consents: { privacyAt: t, photo: !!a.consentPhoto, photoAt: t },
+        consents: { privacyAt: t, photo: !!a.consentPhoto, photoAt: t, sms: !!a.consentSms, smsAt: t },
         createdAt: t,
       };
       db.members.push(m);
@@ -514,9 +532,13 @@ export const handlers: Record<string, Handler> = {
       if (a.wechatId !== undefined) m.wechatId = str(a.wechatId, 60) || undefined;
       if (a.koreanLevel !== undefined) m.koreanLevel = a.koreanLevel || undefined;
       if (a.lang === 'ko' || a.lang === 'zh') m.preferredLang = a.lang;
-      if (a.consentPhoto !== undefined) {
+      if (a.consentPhoto !== undefined && !!a.consentPhoto !== m.consents.photo) {
         m.consents.photo = !!a.consentPhoto;
         m.consents.photoAt = iso(c.env);
+      }
+      if (a.consentSms !== undefined && !!a.consentSms !== !!m.consents.sms) {
+        m.consents.sms = !!a.consentSms;
+        m.consents.smsAt = iso(c.env);
       }
       if (a.newPassword) {
         if (!(await c.env.verify(String(a.currentPassword ?? ''), m.passwordHash))) throw new AppError('login_failed', 401);
@@ -864,6 +886,44 @@ export const handlers: Record<string, Handler> = {
       });
       return { ok: true };
     },
+  },
+  // ---- 단체 문자 (최고관리자) ----
+  smsRecipients: {
+    level: 'super',
+    fn: (c, a) => {
+      const { list, target } = smsTargets(c.db, a);
+      return { count: list.length, target, configured: c.env.smsConfigured, names: list.slice(0, 8).map((m) => m.name) };
+    },
+  },
+  smsSend: {
+    level: 'super',
+    write: true,
+    fn: async (c, a) => {
+      const { db, env, actor } = c;
+      if (!env.smsConfigured || !env.sendSms) throw new AppError('sms_unavailable', 503);
+      const body = str(a.text, 1500).trim();
+      if (!body) throw new AppError('required_missing');
+      const { list, target, kind } = smsTargets(db, a);
+      if (!list.length) throw new AppError('no_recipients');
+      // 광고성 문자: (광고) 표시와 무료 수신거부 방법이 필요하고, 밤 9시~아침 8시에는 보낼 수 없어요.
+      const hour = new Date(env.now() + 9 * 3600_000).getUTCHours();
+      if (kind === 'news' && (hour >= 21 || hour < 8)) throw new AppError('sms_night');
+      const text = kind === 'news'
+        ? `(광고)[다문화행복센터]\n${body}\n수신거부: 마이페이지에서 문자 수신 해제`
+        : `[다문화행복센터]\n${body}`;
+      let sent = 0, failed = 0;
+      const queue = [...new Map(list.map((m) => [m.phone, m])).values()];
+      const worker = async () => { for (let m = queue.shift(); m; m = queue.shift()) (await env.sendSms!(m.phone, text).catch(() => false)) ? sent++ : failed++; };
+      await Promise.all(Array.from({ length: 4 }, worker));
+      const log: SmsCampaign = { id: env.randomId(), at: iso(env), by: actor!.name, kind, target, text, total: sent + failed, sent, failed };
+      (db.smsLog ??= []).unshift(log);
+      db.smsLog = db.smsLog.slice(0, 200);
+      return log;
+    },
+  },
+  smsHistory: {
+    level: 'super',
+    fn: ({ db }) => db.smsLog ?? [],
   },
   adminCertificates: {
     level: 'staff',

@@ -16,7 +16,27 @@ const VS: Record<string, string> = { none: '미인증', preview: '미리보기 �
 
 type Row = PublicMember & { applications: number };
 
+const LVL: Record<string, string> = { none: '처음', beginner: '초급', intermediate: '중급', advanced: '고급' };
+const cell = (v: unknown) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+/** 회원 명부: the list as filtered on screen, as a CSV that Excel opens (UTF-8 with BOM). */
+function downloadRoster(rows: Row[]) {
+  const head = ['이름', '중국어 이름', '아이디', '휴대전화', '이메일', '위챗 ID', '사는 지역', '한국어 수준', '분류', '권한', '문자 수신 동의', '사진 게시 동의', '신청 수', '가입일'];
+  const lines = rows.map((m) => [
+    m.name, m.nameZh, m.username, phoneFmt(m.phone), m.email, m.wechatId, regionText(m.region), m.koreanLevel ? LVL[m.koreanLevel] : '',
+    m.tags.map((t) => TAGS[t] ?? t).join(' '), ROLE[m.role], m.consents.sms ? '동의' : '', m.consents.photo ? '동의' : '', m.applications, fmtDate(m.createdAt),
+  ]);
+  const csv = '\ufeff' + [head, ...lines].map((r) => r.map(cell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `회원명부_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function AdminMembers() {
+  const { me } = useApp();
   const [f, setF] = useState({ q: '', tag: '', role: '' });
   const { data, reload } = useLoad<Row[]>('adminMembers', f, [f.q, f.tag, f.role]);
   const [open, setOpen] = useState<string | null>(null);
@@ -36,7 +56,11 @@ export default function AdminMembers() {
       </div>
       {!data ? <p>불러오는 중…</p> : data.length === 0 ? <Empty>해당하는 회원이 없어요.</Empty> : (
         <>
-          <p className="muted small">{data.length}명</p>
+          <div className="row between">
+            <p className="muted small">{data.length}명</p>
+            {me?.role === 'super' && <button className="btn ghost" onClick={() => downloadRoster(data)}>회원 명부 내려받기 (엑셀)</button>}
+          </div>
+          {me?.role === 'super' && <p className="muted small">지금 화면에 걸러진 회원만 내려받아요. 개인정보가 담긴 파일이니 공유하지 말고, 다 쓰면 지워 주세요.</p>}
           <table className="stack list">
             <thead><tr><th>이름</th><th>아이디</th><th>전화</th><th>분류</th><th>신청</th><th>가입일</th></tr></thead>
             <tbody>
@@ -86,7 +110,7 @@ function MemberDetail({ id, onBack }: { id: string; onBack(): void }) {
         <dt>사는 지역</dt><dd>{regionText(m.region) || '미입력'}</dd>
         <dt>한국어 수준</dt><dd>{m.koreanLevel ?? '미입력'}</dd>
         <dt>안내 언어</dt><dd>{m.preferredLang === 'zh' ? '中文' : '한국어'}</dd>
-        <dt>동의</dt><dd>개인정보 {fmtDate(m.consents.privacyAt)} · 사진 게시 {m.consents.photo ? '동의' : '비동의'}</dd>
+        <dt>동의</dt><dd>개인정보 {fmtDate(m.consents.privacyAt)} · 사진 게시 {m.consents.photo ? '동의' : '비동의'} · 문자 수신 {m.consents.sms ? '동의' : '비동의'}</dd>
         <dt>가입일</dt><dd>{fmtDate(m.createdAt)}</dd>
       </dl>
       <fieldset className="tags">

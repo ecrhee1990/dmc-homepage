@@ -123,7 +123,7 @@ export default function MyPage() {
 function Profile({ member, childList, onChange }: { member: PublicMember; childList: Child[]; onChange(m: PublicMember): void }) {
   const { t, site } = useApp();
   const live = site?.mode !== 'preview';
-  const [f, setF] = useState({ nameZh: member.nameZh ?? '', email: member.email ?? '', wechatId: member.wechatId ?? '', koreanLevel: member.koreanLevel ?? '', lang: member.preferredLang, consentPhoto: member.consents.photo });
+  const [f, setF] = useState({ nameZh: member.nameZh ?? '', email: member.email ?? '', wechatId: member.wechatId ?? '', koreanLevel: member.koreanLevel ?? '', lang: member.preferredLang, consentPhoto: member.consents.photo, consentSms: !!member.consents.sms });
   const [region, setRegion] = useState(regionValue(member.region));
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   const [ok, setOk] = useState('');
@@ -169,6 +169,7 @@ function Profile({ member, childList, onChange }: { member: PublicMember; childL
           </select>
         </Field>
         <label className="check"><input type="checkbox" checked={f.consentPhoto} onChange={(e) => setF({ ...f, consentPhoto: e.target.checked })} /><span>{t('consent.photo')}</span></label>
+        <label className="check"><input type="checkbox" checked={f.consentSms} onChange={(e) => setF({ ...f, consentSms: e.target.checked })} /><span>{t('consent.sms')}</span></label>
         <button className="btn" disabled={busy}>{t('save')}</button>
       </form>
       {childList.length > 0 && (

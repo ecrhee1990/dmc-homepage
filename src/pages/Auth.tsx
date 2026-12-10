@@ -66,6 +66,7 @@ export function Signup() {
   const [avail, setAvail] = useState<boolean | null>(null);
   const [cPrivacy, setCPrivacy] = useState(false);
   const [cPhoto, setCPhoto] = useState(false);
+  const [cSms, setCSms] = useState(false);
   const [over14, setOver14] = useState(false);
   const { run, busy, error, setError } = useAction();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -76,7 +77,7 @@ export function Signup() {
     e.preventDefault();
     if (f.password !== f.password2) return setError(errText(lang, 'password_mismatch'));
     const r = await run(() =>
-      call<{ member: PublicMember }>('register', { ...f, region, phoneCode: code || undefined, consentPrivacy: cPrivacy, consentPhoto: cPhoto, over14 }),
+      call<{ member: PublicMember }>('register', { ...f, region, phoneCode: code || undefined, consentPrivacy: cPrivacy, consentPhoto: cPhoto, consentSms: cSms, over14 }),
     );
     if (r) {
       setMe(r.member);
@@ -152,6 +153,7 @@ export function Signup() {
         <Consent checked={cPrivacy} onChange={setCPrivacy} label={t('consent.privacy')} details={t('consent.signupText')} />
         <Consent checked={over14} onChange={setOver14} label={t('consent.over14')} />
         <Consent checked={cPhoto} onChange={setCPhoto} label={t('consent.photo')} details={t('consent.photoText')} />
+        <Consent checked={cSms} onChange={setCSms} label={t('consent.sms')} details={t('consent.smsText')} />
         <Alert kind="error">{error}</Alert>
         <button className="btn big full" disabled={busy}>{t('signup.submit')}</button>
       </form>
