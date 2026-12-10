@@ -56,6 +56,14 @@ function Shell({ site, me, meLoaded, setMe, refreshSite }: Omit<AppState, 'lang'
     document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'ko';
     try { localStorage.setItem('dmc-lang', lang); } catch { /* ignore */ }
   }, [lang]);
+  const loc = useLocation();
+  useEffect(() => {
+    // Tab title per page (the server sets the same for search engines).
+    const sec = loc.pathname.split('/')[2] ?? '';
+    const key = ['about', 'programs', 'news', 'life', 'contact'].includes(sec) ? `nav.${sec}` : sec === 'counsel' ? 'counsel.title' : '';
+    const name = lang === 'zh' ? '多文化幸福中心' : '다문화행복센터';
+    document.title = key ? `${t(lang, key)} | ${name}` : `${name} · ${lang === 'zh' ? '다문화행복센터' : '多文化幸福中心'}`;
+  }, [loc.pathname, lang]);
   if (params.lang !== 'ko' && params.lang !== 'zh') return <Navigate to={`/${readPref()}`} replace />;
   return (
     <Ctx.Provider value={value}>

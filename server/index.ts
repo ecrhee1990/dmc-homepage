@@ -9,6 +9,7 @@ import { AppError, createDb, dispatch, resolveActor, type Env } from '../shared/
 import { upgradeDb } from '../shared/seed';
 import type { DB } from '../shared/types';
 import { smsSender, emailSender } from './notify';
+import { renderPage, robotsTxt, sitemapXml } from './seo';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -183,9 +184,19 @@ app.get('/api/private/:name', (req, res) => {
   res.sendFile(path.join(PRIVATE_DIR, name), (err) => { if (err && !res.headersSent) res.status(404).send('not found'); });
 });
 const dist = path.join(ROOT, 'dist');
+// Public address for links in sitemap and search tags (SITE_URL, else the address the visitor used).
+const originOf = (req: express.Request) => (process.env.SITE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+app.get('/robots.txt', (req, res) => res.type('text/plain').send(robotsTxt(originOf(req))));
+app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(sitemapXml(db, originOf(req))));
 if (existsSync(dist)) {
-  app.use(express.static(dist));
-  app.get(/^\/(?!api\/|uploads\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  const indexHtml = readFileSync(path.join(dist, 'index.html'), 'utf8');
+  app.get('/', (_req, res) => res.redirect(301, '/ko'));
+  app.use(express.static(dist, { index: false }));
+  app.get(/^\/(?!api\/|uploads\/).*/, (req, res) => {
+    const s = db.settings;
+    const { html, status } = renderPage(indexHtml, db, req.path, originOf(req), { google: s.googleVerify, naver: s.naverVerify });
+    res.status(status).type('html').send(html);
+  });
 }
 
 await load();

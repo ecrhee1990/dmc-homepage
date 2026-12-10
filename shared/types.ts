@@ -192,6 +192,8 @@ export interface Settings {
   accountingUrl?: string; // super admin only: the center's accounting site
   accountingSheetUrl?: string; // super admin only: Google Sheets ledger
   blogId?: string; // Naver blog id whose posts appear under 센터 소식
+  googleVerify?: string; // Google Search Console verification code (meta tag content)
+  naverVerify?: string; // Naver Search Advisor verification code (meta tag content)
   blogSyncedAt?: string;
   blogIgnored?: string[]; // blog posts staff deleted here, so they are not fetched again
   directorName: string;

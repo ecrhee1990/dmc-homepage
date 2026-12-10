@@ -1254,6 +1254,10 @@ export const handlers: Record<string, Handler> = {
         if (b && !isBlogId(b)) throw new AppError('blog_not_set');
         s.blogId = b;
       }
+      // Search console codes: the whole <meta ...> tag or just its content value can be pasted.
+      const code = (v: unknown) => { const t = str(v, 400); return (t.match(/content=["']([^"']+)["']/)?.[1] ?? t).replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 100); };
+      if (a.googleVerify !== undefined) s.googleVerify = code(a.googleVerify) || undefined;
+      if (a.naverVerify !== undefined) s.naverVerify = code(a.naverVerify) || undefined;
       s.directorName = str(a.directorName, 40);
       s.directorTitle = l10n(a.directorTitle, 40);
       if (a.removeSeal) s.sealImage = undefined;
