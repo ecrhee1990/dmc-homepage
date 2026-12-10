@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import type { Inquiry, L10n, Program } from '../../shared/types';
+import { regionText } from '../../shared/regions';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, AppStatusBadge, Empty, useAction, useLoad } from '../components/ui';
@@ -67,6 +68,7 @@ interface AdminApp {
   child?: { name: string; birthYear: number; relation: string };
   consents: { photo: boolean; guardianAt?: string };
   photoOk?: boolean;
+  region?: { code: string; detail?: string };
   member: { id: string; name: string; username: string; phone: string; wechatId?: string; koreanLevel?: string } | null;
 }
 
@@ -111,6 +113,7 @@ function Applications() {
               <dl className="meta">
                 <dt>신청인</dt><dd>{a.member ? `${a.member.name} (${a.member.username})` : '-'}</dd>
                 {a.participant.kind === 'child' && a.child && (<><dt>참여 자녀</dt><dd>{a.child.name} · {a.child.birthYear}년생 · {a.child.relation || '관계 미입력'} · 보호자 동의 {a.consents.guardianAt ? '있음' : '없음'}</dd></>)}
+                {a.region && (<><dt>사는 지역</dt><dd>{regionText(a.region)}</dd></>)}
                 <dt>연락처</dt><dd>{a.member ? phoneFmt(a.member.phone) : ''}{a.member?.wechatId ? ` · 위챗 ${a.member.wechatId}` : ''}</dd>
                 {a.member?.koreanLevel && (<><dt>한국어</dt><dd>{LVL[a.member.koreanLevel]}</dd></>)}
                 <dt>신청일</dt><dd>{fmtDate(a.createdAt)} · 사진 게시 {a.photoOk ? '동의' : <b className="no-photo">비동의</b>}</dd>

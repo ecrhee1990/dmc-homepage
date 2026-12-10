@@ -1,8 +1,10 @@
 // Business rules for the whole site. The server runs these with the signed-in member taken from an
 // HTTP-only session cookie, so permissions are enforced server-side. The browser preview runs the
 // same code against test data in localStorage.
+import { REGIONS, REGION_WRITE_IN } from './regions';
 import type {
   ProgramStatus,
+  Region,
   Accounting, AcctBank, AcctFile, AcctPurchase,
   AppStatus, Application, Certificate, Child, DB, L10n, Member, Photo, Post, PostType, Program, PublicMember,
   Role, Settings, SiteInfo, VerifyState, VolunteerLog,
@@ -550,6 +552,10 @@ export const handlers: Record<string, Handler> = {
       const p = need(db.programs.find((x) => x.id === a.programId && x.status !== 'hidden'));
       if (effectiveStatus(p, koreaDate(c.env.now())) !== 'recruiting') throw new AppError('not_recruiting');
       if (!a.consentPrivacy) throw new AppError('consent_required');
+      const regionCode = str(a.region?.code, 20);
+      if (!REGIONS.some((r) => r.code === regionCode)) throw new AppError('region_required');
+      const region: Region = { code: regionCode, detail: str(a.region?.detail, 60) || undefined };
+      if (REGION_WRITE_IN.includes(regionCode) && !region.detail) throw new AppError('region_detail_required');
       const trackIds: string[] = Array.isArray(a.trackIds) ? a.trackIds.map(String) : [];
       if (p.tracks.length) {
         if (!trackIds.length || trackIds.some((t) => !p.tracks.some((x) => x.id === t))) throw new AppError('track_required');
@@ -584,8 +590,10 @@ export const handlers: Record<string, Handler> = {
         id: env.randomId(), programId: p.id, memberId: actor!.id, participant, trackIds,
         memo: str(a.memo, 1000), status: 'pending',
         consents: { privacyAt: t, photo: !!a.consentPhoto, guardianAt: participant.kind === 'child' ? t : undefined },
+        region,
         createdAt: t, updatedAt: t,
       };
+      actor!.region = region;
       db.applications.push(app);
       if (p.category === 'korean' && !actor!.tags.includes('korean_student')) actor!.tags.push('korean_student');
       if (participant.kind === 'child' && !actor!.tags.includes('parent')) actor!.tags.push('parent');

@@ -2,6 +2,7 @@
 
 export type Lang = 'ko' | 'zh';
 export type L10n = { ko: string; zh: string };
+export type Region = { code: string; detail?: string }; // see shared/regions.ts
 export type Role = 'member' | 'staff' | 'super';
 /** none: not verified. preview: test-mode check only (no real SMS/email was sent). real: verified through a configured provider. */
 export type VerifyState = 'none' | 'preview' | 'real';
@@ -31,6 +32,7 @@ export interface Member {
   role: Role;
   tags: MemberTag[];
   consents: { privacyAt: string; photo: boolean; photoAt: string };
+  region?: Region; // last place given when applying (fills the next form)
   createdAt: string;
   adminMemo?: string;
 }
@@ -91,6 +93,7 @@ export interface Application {
   status: AppStatus;
   statusNote?: string;
   consents: { privacyAt: string; photo: boolean; guardianAt?: string };
+  region?: Region; // where the applicant lives
   createdAt: string;
   updatedAt: string;
 }

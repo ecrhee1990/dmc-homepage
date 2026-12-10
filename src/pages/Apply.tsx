@@ -5,6 +5,7 @@ import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Consent, Field, QrBox, useAction } from '../components/ui';
 import { pick } from '../i18n';
+import { REGIONS, REGION_WRITE_IN } from '../../shared/regions';
 
 export default function Apply() {
   const { id } = useParams();
@@ -18,6 +19,8 @@ export default function Apply() {
   const [childId, setChildId] = useState('new');
   const [child, setChild] = useState({ name: '', birthYear: '', relation: '' });
   const [memo, setMemo] = useState('');
+  const [region, setRegion] = useState({ code: '', detail: '' });
+  useEffect(() => { if (me?.region && !region.code) setRegion({ code: me.region.code, detail: me.region.detail ?? '' }); }, [me]);
   const [cPrivacy, setCPrivacy] = useState(false);
   const [cPhoto, setCPhoto] = useState(false);
   const [cGuardian, setCGuardian] = useState(false);
@@ -64,7 +67,7 @@ export default function Apply() {
     const participant =
       who === 'self' ? { kind: 'self' } : childId === 'new' ? { kind: 'newChild', ...child } : { kind: 'child', childId };
     const r = await run(() =>
-      call('apply', { programId: p.id, trackIds: tracks, participant, memo, consentPrivacy: cPrivacy, consentPhoto: cPhoto, consentGuardian: cGuardian }),
+      call('apply', { programId: p.id, trackIds: tracks, participant, region, memo, consentPrivacy: cPrivacy, consentPhoto: cPhoto, consentGuardian: cGuardian }),
     );
     if (r) setDone(true);
   };
@@ -126,6 +129,29 @@ export default function Apply() {
             </div>
           )}
         </fieldset>
+
+        <Field label={`${t('apply.region')} *`}>
+          <select value={region.code} onChange={(e) => setRegion({ code: e.target.value, detail: REGION_WRITE_IN.includes(e.target.value) === REGION_WRITE_IN.includes(region.code) ? region.detail : '' })} required>
+            <option value="">{t('apply.regionPick')}</option>
+            <optgroup label={t('apply.regionKr')}>
+              {REGIONS.filter((r) => !REGION_WRITE_IN.includes(r.code)).map((r) => <option key={r.code} value={r.code}>{pick(r.name, lang)}</option>)}
+            </optgroup>
+            <optgroup label={t('apply.regionOut')}>
+              {REGIONS.filter((r) => REGION_WRITE_IN.includes(r.code)).map((r) => <option key={r.code} value={r.code}>{pick(r.name, lang)}</option>)}
+            </optgroup>
+          </select>
+        </Field>
+        {region.code && (
+          <Field label={region.code === 'cn' ? `${t('apply.regionDetailCn')} *` : region.code === 'abroad' ? `${t('apply.regionDetailAbroad')} *` : t('apply.regionDetailKr')}>
+            <input
+              value={region.detail}
+              maxLength={60}
+              required={REGION_WRITE_IN.includes(region.code)}
+              placeholder={t(region.code === 'cn' ? 'apply.regionDetailCnPh' : region.code === 'abroad' ? 'apply.regionDetailAbroadPh' : 'apply.regionDetailKrPh')}
+              onChange={(e) => setRegion({ ...region, detail: e.target.value })}
+            />
+          </Field>
+        )}
 
         <Field label={t('apply.memo')}>
           <textarea rows={3} value={memo} onChange={(e) => setMemo(e.target.value)} />
