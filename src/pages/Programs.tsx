@@ -10,7 +10,7 @@ export default function Programs() {
   const cat = (CATS as readonly string[]).includes(sp.get('cat') ?? '') ? sp.get('cat')! : 'all';
   const list = site!.programs.filter((p) => cat === 'all' || p.category === cat);
   // Open programs first, then the rest in their set order.
-  const rank = (s: string) => (s === 'recruiting' ? 2 : s === 'ongoing' ? 1 : 0);
+  const rank = (s: string) => (s === 'recruiting' ? 3 : s === 'soon' ? 2 : s === 'ongoing' ? 1 : s === 'ended' ? -1 : 0);
   list.sort((a, b) => rank(b.status) - rank(a.status) || a.order - b.order);
   return (
     <section className="band">

@@ -5,6 +5,15 @@ import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Empty, useAction, useLoad } from '../components/ui';
 
+// Same rule as effectiveStatus in shared/core.ts: what visitors see today when dates override the chosen status.
+const shownAs = (p: Program) => {
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  if (p.status === 'hidden') return '';
+  if (p.runEnd && today > p.runEnd) return '운영 종료';
+  if (p.status === 'recruiting' && p.recruitStart && today < p.recruitStart) return '모집 예정';
+  if (p.status === 'recruiting' && p.recruitEnd && today > p.recruitEnd) return '모집 마감';
+  return '';
+};
 const PS: Record<string, string> = { recruiting: '모집 중', ongoing: '진행 중 (신청은 센터 문의)', intro: '소개만 (일정 준비 중)', closed: '모집 마감', hidden: '비공개' };
 const CAT: Record<string, string> = { korean: '한국어교육', family: '어린이·가족', senior: '어르신', exchange: '유학생·문화교류' };
 
@@ -33,6 +42,7 @@ export default function AdminPrograms() {
                 {Object.entries(PS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </div>
+            <p className="muted small">운영 {p.runStart || p.runEnd ? `${p.runStart ?? ''} ~ ${p.runEnd ?? ''}` : p.runAlways ? '상시' : '미정'} · 모집 {p.recruitStart || p.recruitEnd ? `${p.recruitStart ?? ''} ~ ${p.recruitEnd ?? ''}` : p.recruitAlways ? '상시' : '미정'}{shownAs(p) && <b> · 지금 방문자에게는 ‘{shownAs(p)}’로 보여요</b>}</p>
             <div className="row">
               <button className="btn ghost" onClick={() => setEdit(p)}>내용 편집</button>
               <button className="btn ghost" onClick={() => setRoster(p.id)}>회차·출석·수료</button>
@@ -95,7 +105,12 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
       <L10nInput label="카드 요약" value={p.summary} onChange={set('summary')} />
       <L10nInput label="상세 설명" value={p.description} onChange={set('description')} area />
       <L10nInput label="대상" value={p.target} onChange={set('target')} />
-      <L10nInput label="일정" value={p.schedule} onChange={set('schedule')} />
+      <div className="period-row">
+        <PeriodBox title="운영 기간" alwaysLabel="상시 운영" always={p.runAlways} start={p.runStart} end={p.runEnd} onChange={(al, s, e) => setP({ ...p, runAlways: al, runStart: s, runEnd: e })} />
+        <PeriodBox title="모집 기간 (‘모집 중’일 때)" alwaysLabel="상시 모집" always={p.recruitAlways} start={p.recruitStart} end={p.recruitEnd} onChange={(al, s, e) => setP({ ...p, recruitAlways: al, recruitStart: s, recruitEnd: e })} />
+      </div>
+      <p className="muted small">모집 기간을 정하면 시작일 전에는 ‘모집 예정’, 마감일이 지나면 ‘모집 마감’으로 자동으로 바뀌고 신청이 막혀요. 운영 기간 마지막 날이 지나면 ‘운영 종료’로 보여요. 상태를 따로 바꿀 필요가 없어요.</p>
+      <L10nInput label="일정 (요일·시간 등)" value={p.schedule} onChange={set('schedule')} />
       <L10nInput label="장소 (온라인 접속 비밀번호는 적지 마세요)" value={p.place} onChange={set('place')} />
       <L10nInput label="비용" value={p.cost} onChange={set('cost')} />
       <L10nInput label="신청 방법" value={p.howToApply} onChange={set('howToApply')} area />
@@ -258,5 +273,26 @@ export function CertTools({ cert, id, onDone }: { cert?: Certificate; id: string
       <button className="btn ghost danger" disabled={busy} onClick={() => confirm(`${cert ? `${cert.participantName}님의 ` : ''}수료증 발급을 취소할까요? 수료증이 지워지고 상태가 ‘승인’으로 돌아가요. 회원에게는 취소 알림이 가요.`) && run(() => call('cancelCertificate', { id })).then((r) => r && onDone())}>발급 취소</button>
       <Alert kind="error">{error}</Alert>
     </span>
+  );
+}
+
+/** 표시 안 함, 상시, or a date range (start and end may each be left empty). */
+function PeriodBox({ title, alwaysLabel, always, start, end, onChange }: { title: string; alwaysLabel: string; always?: boolean; start?: string; end?: string; onChange(always?: boolean, start?: string, end?: string): void }) {
+  const [mode, setMode] = useState<'none' | 'always' | 'dated'>(start || end ? 'dated' : always ? 'always' : 'none');
+  const pickMode = (m: typeof mode) => { setMode(m); if (m !== 'dated') onChange(m === 'always' || undefined, undefined, undefined); else onChange(undefined, start, end); };
+  return (
+    <fieldset className="period-box">
+      <legend className="field-l">{title}</legend>
+      <label className="check"><input type="radio" checked={mode === 'none'} onChange={() => pickMode('none')} /><span>정하지 않음 (표시 안 함)</span></label>
+      <label className="check"><input type="radio" checked={mode === 'always'} onChange={() => pickMode('always')} /><span>{alwaysLabel}</span></label>
+      <label className="check"><input type="radio" checked={mode === 'dated'} onChange={() => pickMode('dated')} /><span>기간 정하기</span></label>
+      {mode === 'dated' && (
+        <div className="row">
+          <input type="date" aria-label={`${title} 시작일`} value={start ?? ''} onChange={(e) => onChange(undefined, e.target.value || undefined, end)} />
+          <span>~</span>
+          <input type="date" aria-label={`${title} 마지막 날`} value={end ?? ''} onChange={(e) => onChange(undefined, start, e.target.value || undefined)} />
+        </div>
+      )}
+    </fieldset>
   );
 }

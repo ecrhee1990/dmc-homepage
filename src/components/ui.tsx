@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import type { Photo, Program } from '../../shared/types';
 import { useApp } from '../App';
 import { ApiError, call, IS_ARTIFACT } from '../api';
-import { errText, pick } from '../i18n';
+import { errText, periodText, pick } from '../i18n';
 
 /** Bundled photos live in photos/; on the server they are served from the site root. */
 export const photoSrc = (src: string) => (!IS_ARTIFACT && src.startsWith('photos/') ? `/${src}` : src);
@@ -85,6 +85,7 @@ export function ProgramCard({ p }: { p: Program }) {
         </dd>
         <dt>{t('f.mode')}</dt>
         <dd><span className={`mode ${p.mode}`}>{t(p.mode)}</span></dd>
+        {['recruiting', 'soon'].includes(p.status) && (p.recruitAlways || p.recruitStart || p.recruitEnd) && (<><dt>{t('f.recruit')}</dt><dd>{periodText(t, p.recruitStart, p.recruitEnd, 'recruit.always')}</dd></>)}
       </dl>
       <Link className="pcard-more" to={path(`/programs/${p.id}`)}>
         {p.status === 'recruiting' ? pick(p.applyLabel, lang) || t('prog.apply') : t('view')} →

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../App';
 import { Alert, PhotoFigure, StatusBadge } from '../components/ui';
-import { pick } from '../i18n';
+import { fmtDate, periodText, pick } from '../i18n';
 
 export default function ProgramDetail() {
   const { id } = useParams();
@@ -34,6 +34,8 @@ export default function ProgramDetail() {
           <p className="lead">{pick(p.description, lang)}</p>
           <dl className="facts">
             <dt>{t('f.target')}</dt><dd>{pick(p.target, lang)}</dd>
+            {(p.runAlways || p.runStart || p.runEnd) && (<><dt>{t('f.run')}</dt><dd>{periodText(t, p.runStart, p.runEnd, 'period.always')}</dd></>)}
+            {['recruiting', 'soon', 'closed'].includes(p.status) && (p.recruitAlways || p.recruitStart || p.recruitEnd) && (<><dt>{t('f.recruit')}</dt><dd>{periodText(t, p.recruitStart, p.recruitEnd, 'recruit.always')}</dd></>)}
             <dt>{t('f.schedule')}</dt><dd>{pick(p.schedule, lang)}</dd>
             <dt>{t('f.place')}</dt><dd>{pick(p.place, lang)}</dd>
             <dt>{t('f.cost')}</dt><dd>{pick(p.cost, lang)}</dd>
@@ -77,7 +79,7 @@ export default function ProgramDetail() {
                 <p>{t('prog.ongoingNote')}</p>
                 <Link className="btn full" to={path('/contact')}>{t('nav.contact')} →</Link>
               </>
-            ) : <p className="muted">{p.status === 'closed' ? t('prog.closedNote') : t('prog.noApply')}</p>
+            ) : <p className="muted">{p.status === 'closed' ? t('prog.closedNote') : p.status === 'soon' && p.recruitStart ? t('prog.soonNote').replace('{d}', fmtDate(p.recruitStart)) : p.status === 'ended' ? t('prog.endedNote') : t('prog.noApply')}</p>
           )}
         </aside>
       </div>

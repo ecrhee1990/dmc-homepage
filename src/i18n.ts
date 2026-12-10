@@ -81,6 +81,16 @@ const d: Dict = {
   'ps.intro': { ko: '일정 준비 중', zh: '日程筹备中' },
   'ps.closed': { ko: '모집 마감', zh: '招募结束' },
   'ps.hidden': { ko: '비공개', zh: '未公开' },
+  'ps.soon': { ko: '모집 예정', zh: '即将招募' },
+  'ps.ended': { ko: '운영 종료', zh: '已结束' },
+  'f.run': { ko: '운영 기간', zh: '开展期间' },
+  'f.recruit': { ko: '모집 기간', zh: '招募期间' },
+  'period.always': { ko: '상시 운영', zh: '常年开展' },
+  'recruit.always': { ko: '상시 모집', zh: '常年招募' },
+  'period.from': { ko: '{d}부터', zh: '{d}起' },
+  'period.until': { ko: '{d}까지', zh: '截至{d}' },
+  'prog.soonNote': { ko: '{d}부터 신청할 수 있어요.', zh: '{d}起可以报名。' },
+  'prog.endedNote': { ko: '운영이 끝난 프로그램이에요. 다음 모집 소식은 센터 소식에서 알려 드려요.', zh: '本项目已结束。下一期招募消息将在中心新闻中通知。' },
   'prog.title': { ko: '프로그램', zh: '项目课程' },
   'prog.lead': { ko: '분야를 골라 나에게 맞는 프로그램을 찾아보세요.', zh: '选择类别，找到适合自己的项目。' },
   'prog.empty': { ko: '이 분야에 등록된 프로그램이 아직 없어요.', zh: '该类别暂无项目。' },
@@ -429,6 +439,14 @@ export function errText(lang: Lang, code: string) {
 
 /** Pick the text for the current language, falling back to Korean. */
 export const pick = (v: L10n | undefined, lang: Lang) => (v ? v[lang] || v.ko : '');
+
+/** "2026.12.15 ~ 2027.02.23", "2026.12.15부터", "2027.02.23까지", or the always-text when there are no dates. */
+export function periodText(t: (k: string) => string, start: string | undefined, end: string | undefined, alwaysKey: string) {
+  if (start && end) return `${fmtDate(start)} ~ ${fmtDate(end)}`;
+  if (start) return t('period.from').replace('{d}', fmtDate(start));
+  if (end) return t('period.until').replace('{d}', fmtDate(end));
+  return t(alwaysKey);
+}
 
 export function fmtDate(isoStr: string) {
   if (!isoStr) return '';

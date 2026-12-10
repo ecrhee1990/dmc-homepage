@@ -2,6 +2,7 @@
 // HTTP-only session cookie, so permissions are enforced server-side. The browser preview runs the
 // same code against test data in localStorage.
 import type {
+  ProgramStatus,
   Accounting, AcctBank, AcctFile, AcctPurchase,
   AppStatus, Application, Certificate, Child, DB, L10n, Member, Photo, Post, PostType, Program, PublicMember,
   Role, Settings, SiteInfo, VerifyState, VolunteerLog,
@@ -210,6 +211,20 @@ function siteSettings(s: Settings) {
   return rest;
 }
 
+const koreaDate = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+
+/** Status as visitors see it today: 모집 중 turns into 모집 예정 / 모집 마감 by the recruiting dates, and any
+ *  open program into 운영 종료 after its last day. */
+export function effectiveStatus(p: Program, today: string): ProgramStatus {
+  if (p.status === 'hidden') return p.status;
+  if (p.runEnd && today > p.runEnd && ['recruiting', 'ongoing', 'closed', 'intro'].includes(p.status)) return 'ended';
+  if (p.status === 'recruiting') {
+    if (p.recruitStart && today < p.recruitStart) return 'soon';
+    if (p.recruitEnd && today > p.recruitEnd) return 'closed';
+  }
+  return p.status;
+}
+
 function cleanProgram(a: any, existing?: Program): Program {
   const status = ['hidden', 'intro', 'recruiting', 'ongoing', 'closed'].includes(a.status) ? a.status : 'intro';
   const category = ['korean', 'family', 'senior', 'exchange'].includes(a.category) ? a.category : 'korean';
@@ -220,6 +235,12 @@ function cleanProgram(a: any, existing?: Program): Program {
     status,
     order: Number(a.order) || 99,
     mode: a.mode === 'online' ? 'online' : 'onsite',
+    runAlways: a.runAlways ? true : undefined,
+    recruitAlways: a.recruitAlways ? true : undefined,
+    runStart: isDate(a.runStart) ? a.runStart : undefined,
+    runEnd: isDate(a.runEnd) ? a.runEnd : undefined,
+    recruitStart: isDate(a.recruitStart) ? a.recruitStart : undefined,
+    recruitEnd: isDate(a.recruitEnd) ? a.recruitEnd : undefined,
     title: l10n(a.title, 200),
     summary: l10n(a.summary, 500),
     description: l10n(a.description),
@@ -289,7 +310,7 @@ export const handlers: Record<string, Handler> = {
       emailConfigured: env.emailConfigured,
       settings: siteSettings(db.settings),
       // accessInfo (Zoom number, password) never goes out with public data.
-      programs: db.programs.filter((p) => p.status !== 'hidden').sort((a, b) => a.order - b.order).map(({ accessInfo: _ai, wechatQr: _qr, wechatQrAt: _qa, wechatQrHash: _qh, ...rest }) => rest),
+      programs: db.programs.filter((p) => p.status !== 'hidden').sort((a, b) => a.order - b.order).map(({ accessInfo: _ai, wechatQr: _qr, wechatQrAt: _qa, wechatQrHash: _qh, ...rest }) => ({ ...rest, status: effectiveStatus(rest as Program, koreaDate(env.now())) })),
       posts: db.posts.filter((p) => p.published).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       photos: db.photos.filter((p) => p.public).sort((a, b) => a.order - b.order),
     }),
@@ -527,7 +548,7 @@ export const handlers: Record<string, Handler> = {
     fn: (c, a) => {
       const { db, env, actor } = c;
       const p = need(db.programs.find((x) => x.id === a.programId && x.status !== 'hidden'));
-      if (p.status !== 'recruiting') throw new AppError('not_recruiting');
+      if (effectiveStatus(p, koreaDate(c.env.now())) !== 'recruiting') throw new AppError('not_recruiting');
       if (!a.consentPrivacy) throw new AppError('consent_required');
       const trackIds: string[] = Array.isArray(a.trackIds) ? a.trackIds.map(String) : [];
       if (p.tracks.length) {

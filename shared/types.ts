@@ -8,7 +8,7 @@ export type VerifyState = 'none' | 'preview' | 'real';
 
 export type ProgramCategory = 'korean' | 'family' | 'senior' | 'exchange';
 /** hidden: not public. intro: description only, no confirmed schedule. recruiting: apply button shown. closed: recruitment closed. */
-export type ProgramStatus = 'hidden' | 'intro' | 'recruiting' | 'ongoing' | 'closed';
+export type ProgramStatus = 'hidden' | 'intro' | 'recruiting' | 'ongoing' | 'closed' | 'soon' | 'ended'; // soon, ended: worked out from the dates, never stored
 export type AppStatus = 'pending' | 'approved' | 'waitlist' | 'rejected' | 'cancelled' | 'completed';
 export type PostType = 'notice' | 'review' | 'life' | 'blog';
 
@@ -68,6 +68,12 @@ export interface Program {
   wechatQrAt?: string; // when the QR image was uploaded (WeChat group QR codes expire after 7 days)
   wechatQrHash?: string; // server only: which import/program-qr file was last applied
   status: ProgramStatus;
+  runAlways?: boolean; // 상시 운영 (else dates below; nothing set = not shown)
+  runStart?: string; // 운영 기간 (YYYY-MM-DD)
+  runEnd?: string;
+  recruitAlways?: boolean; // 상시 모집
+  recruitStart?: string; // 모집 기간
+  recruitEnd?: string;
   tracks: Track[];
   guardianRequired: boolean; // participants are children; a guardian applies
   minAge?: number;

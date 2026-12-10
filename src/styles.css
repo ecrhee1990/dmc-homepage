@@ -572,3 +572,8 @@ div.narrow { max-width: 760px; }
 .milestones li { position: relative; padding: 8px 12px 8px 30px; background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--teal); border-radius: 10px; font-weight: 600; }
 .milestones li::before { content: '★'; position: absolute; left: 10px; color: var(--apricot); }
 .cert-edit { width: 100%; display: grid; gap: 8px; padding: 10px; border: 1px dashed var(--line); border-radius: 10px; margin-top: 6px; }
+.ps-soon { background: #fff4d6; color: #8a5a00; }
+.ps-ended { background: #eee; color: #666; }
+.period-row { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.period-box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
+.period-box .row input[type=date] { flex: 1; min-width: 0; }
