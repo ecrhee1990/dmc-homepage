@@ -197,6 +197,7 @@ function appView(db: DB, a: Application) {
     sessionsHeld: sessions.length,
     certificateId: db.certificates.find((x) => x.applicationId === a.id)?.id,
     accessInfo: ['pending', 'approved'].includes(a.status) ? p?.accessInfo : undefined,
+    wechatQr: ['pending', 'approved'].includes(a.status) ? p?.wechatQr : undefined,
   };
 }
 
@@ -225,6 +226,8 @@ function cleanProgram(a: any, existing?: Program): Program {
     howToApply: l10n(a.howToApply),
     applyLabel: a.applyLabel?.ko || a.applyLabel?.zh ? l10n(a.applyLabel, 60) : undefined,
     accessInfo: a.accessInfo?.ko || a.accessInfo?.zh ? l10n(a.accessInfo, 2000) : undefined,
+    wechatQr: a.wechatQrRemove ? undefined : existing?.wechatQr,
+    wechatQrAt: a.wechatQrRemove ? undefined : existing?.wechatQrAt,
     tracks: Array.isArray(a.tracks)
       ? a.tracks.slice(0, 10).map((t: any, i: number) => ({
           id: str(t.id, 40).replace(/[^a-z0-9-]/gi, '') || `t${i + 1}`,
@@ -281,7 +284,7 @@ export const handlers: Record<string, Handler> = {
       emailConfigured: env.emailConfigured,
       settings: siteSettings(db.settings),
       // accessInfo (Zoom number, password) never goes out with public data.
-      programs: db.programs.filter((p) => p.status !== 'hidden').sort((a, b) => a.order - b.order).map(({ accessInfo: _ai, ...rest }) => rest),
+      programs: db.programs.filter((p) => p.status !== 'hidden').sort((a, b) => a.order - b.order).map(({ accessInfo: _ai, wechatQr: _qr, wechatQrAt: _qa, ...rest }) => rest),
       posts: db.posts.filter((p) => p.published).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       photos: db.photos.filter((p) => p.public).sort((a, b) => a.order - b.order),
     }),
@@ -636,14 +639,26 @@ export const handlers: Record<string, Handler> = {
   saveProgram: {
     level: 'staff',
     write: true,
-    fn: ({ db }, a) => {
+    fn: async ({ db, env }, a) => {
       const existing = a.existingId ? db.programs.find((p) => p.id === a.existingId) : undefined;
       if (!existing && db.programs.some((p) => p.id === a.id)) throw new AppError('id_taken', 409);
       const p = cleanProgram(a, existing);
       if (!p.title.ko) throw new AppError('required_missing');
+      if (typeof a.wechatQrDataUrl === 'string' && a.wechatQrDataUrl.startsWith('data:image/')) {
+        p.wechatQr = await env.saveUpload(a.wechatQrDataUrl);
+        p.wechatQrAt = iso(env);
+      }
       if (existing) Object.assign(existing, p);
       else db.programs.push(p);
       return p;
+    },
+  },
+  // WeChat group QR for one program: only for signed-in members (apply page).
+  programJoin: {
+    level: 'member',
+    fn: ({ db }, a) => {
+      const p = db.programs.find((x) => x.id === a?.id && x.status !== 'hidden');
+      return { wechatQr: p?.wechatQr ?? null };
     },
   },
   setProgramStatus: {

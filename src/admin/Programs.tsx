@@ -67,9 +67,13 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
   );
   const { run, busy, error } = useAction();
   const set = <K extends keyof Program>(k: K) => (v: Program[K]) => setP({ ...p, [k]: v });
+  const [qrData, setQrData] = useState<string | null>(null);
+  const [qrRemove, setQrRemove] = useState(false);
   const save = async () => {
-    if (await run(() => call('saveProgram', { ...p, existingId: program?.id }))) onDone();
+    if (await run(() => call('saveProgram', { ...p, existingId: program?.id, wechatQrDataUrl: qrData ?? undefined, wechatQrRemove: qrRemove && !qrData }))) onDone();
   };
+  const qrShown = qrData ?? (qrRemove ? null : p.wechatQr ?? null);
+  const qrDays = p.wechatQrAt && !qrData ? Math.floor((Date.now() - new Date(p.wechatQrAt).getTime()) / 86_400_000) : null;
   return (
     <div className="editor">
       <button className="linklike" onClick={onDone}>← 목록</button>
@@ -97,6 +101,22 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
       <L10nInput label="신청 방법" value={p.howToApply} onChange={set('howToApply')} area />
       <L10nInput label="신청자에게만 보이는 참여 정보 (Zoom 회의번호·비밀번호 등)" value={p.accessInfo ?? { ko: '', zh: '' }} onChange={set('accessInfo')} area />
       <p className="muted small">이 내용은 공개 화면에 나오지 않아요. 신청한 회원(대기 중·승인)의 마이페이지와 신청 완료 화면에만 보여요.</p>
+      <fieldset className="l10n">
+        <legend>위챗 단톡방 QR</legend>
+        <p className="muted small">로그인한 회원의 신청 화면, 신청 완료 화면, 마이페이지에만 보여요(공개 페이지에는 안 나와요). 위챗 단톡방 QR은 7일이 지나면 만료되고, 200명이 넘는 방은 QR로 들어올 수 없어요. 일주일마다 새 QR로 바꾸거나, 담당자 개인 위챗 QR(만료 없음)을 올려 초대하는 방법도 있어요.</p>
+        {qrShown && <img src={qrShown} alt="위챗 QR" style={{ width: 160, height: 160, objectFit: 'contain', background: '#fff', borderRadius: 10 }} />}
+        {qrDays !== null && qrShown && <p className={`small ${qrDays >= 7 ? 'error-text' : 'muted'}`}>{qrDays >= 7 ? `올린 지 ${qrDays}일 지났어요. 단톡방 QR이면 이미 만료됐을 수 있으니 새 QR로 바꿔 주세요.` : `올린 지 ${qrDays}일 됐어요.`}</p>}
+        <div className="row">
+          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = () => { setQrData(String(r.result)); setQrRemove(false); };
+            r.readAsDataURL(f);
+          }} />
+          {qrShown && <button type="button" className="btn ghost danger" onClick={() => { setQrData(null); setQrRemove(true); }}>QR 빼기</button>}
+        </div>
+      </fieldset>
       <L10nInput label="신청 버튼 문구 (비우면 ‘신청하기’)" value={p.applyLabel ?? blank()} onChange={set('applyLabel')} />
       <fieldset className="l10n">
         <legend>반 (선택)</legend>

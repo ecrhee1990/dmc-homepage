@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-r
 import type { Child } from '../../shared/types';
 import { useApp } from '../App';
 import { call } from '../api';
-import { Alert, Consent, Field, useAction } from '../components/ui';
+import { Alert, Consent, Field, QrBox, useAction } from '../components/ui';
 import { pick } from '../i18n';
 
 export default function Apply() {
@@ -24,6 +24,10 @@ export default function Apply() {
   const [done, setDone] = useState(false);
   const { run, busy, error } = useAction();
 
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    if (me && id) call<{ wechatQr: string | null }>('programJoin', { id }).then((r) => setQr(r.wechatQr)).catch(() => undefined);
+  }, [me, id]);
   useEffect(() => {
     if (me) call<Child[]>('myChildren').then((c) => { setChildren(c); if (c.length) setChildId(c[0].id); }).catch(() => undefined);
   }, [me]);
@@ -40,6 +44,7 @@ export default function Apply() {
         <Alert kind={preview ? 'preview' : 'ok'}>{t(preview ? 'apply.donePreview' : 'apply.doneLive')}</Alert>
         {p.id === 'online-korean' && <p>{t('apply.nextTrial')}</p>}
         {p.mode === 'online' && <p className="note">{t('apply.accessOnMy')}</p>}
+        <QrBox src={qr} />
         <Link className="btn big" to={path('/mypage')}>{t('apply.toMy')}</Link>
       </section>
     );
@@ -68,6 +73,7 @@ export default function Apply() {
     <section className="band narrow">
       <Link to={path(`/programs/${p.id}`)} className="back">← {pick(p.title, lang)}</Link>
       <h1 className="h2">{t('apply.title')} · {pick(p.title, lang)}</h1>
+      <QrBox src={qr} />
       <form className="form" onSubmit={submit} noValidate>
         {p.tracks.length > 0 && (
           <fieldset>

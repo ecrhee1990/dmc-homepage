@@ -212,3 +212,19 @@ export function CodeBox({ send, verify, onVerified }: { send(): Promise<{ sent: 
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>;
 }
+
+/** WeChat group QR, shown only to signed-in members and applicants. */
+export function QrBox({ src }: { src?: string | null }) {
+  const { t } = useApp();
+  if (!src) return null;
+  return (
+    <div className="qr-box">
+      <img src={photoSrc(src)} alt={t('qr.title')} width={200} height={200} />
+      <div>
+        <b>{t('qr.title')}</b>
+        <p>{t('qr.lead')}</p>
+        <p className="muted small">{t('qr.save')}</p>
+      </div>
+    </div>
+  );
+}

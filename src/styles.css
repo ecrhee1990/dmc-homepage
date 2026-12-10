@@ -554,3 +554,15 @@ div.narrow { max-width: 760px; }
 .table th:first-child, .table td:first-child { text-align: left; }
 .table th { background: var(--tint); font-size: 13.5px; }
 .btn.small { min-height: 34px; padding: 0 10px; font-size: 13.5px; }
+
+/* Member perks on the sign-up page */
+.perks { background: var(--tint, #fff4e8); border-radius: 16px; padding: 14px 18px; margin: 8px 0 14px; }
+.perks ul { margin: 6px 0 0; padding-left: 20px; }
+.perks li { margin: 4px 0; }
+
+/* WeChat group QR (members and applicants only) */
+.qr-box { display: flex; gap: 16px; align-items: center; background: #effaf3; border: 1px solid #bfe7cc; border-radius: 16px; padding: 14px; margin: 12px 0; }
+.qr-box img { width: 160px; height: 160px; object-fit: contain; background: #fff; border-radius: 10px; flex: none; }
+.qr-box p { margin: 6px 0 0; }
+@media (max-width: 520px) { .qr-box { flex-direction: column; text-align: center; } .qr-box img { width: 200px; height: 200px; } }
+.error-text { color: #c0392b; font-weight: 600; }

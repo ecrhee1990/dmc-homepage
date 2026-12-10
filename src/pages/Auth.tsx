@@ -84,6 +84,10 @@ export function Signup() {
   return (
     <section className="band narrow auth">
       <h1 className="h2">{t('signup.title')}</h1>
+      <div className="perks">
+        <b>{t('signup.perksTitle')}</b>
+        <ul>{['perk1', 'perk2', 'perk3', 'perk4'].map((k) => <li key={k}>{t(`signup.${k}`)}</li>)}</ul>
+      </div>
       <p className="muted">{t('signup.lead')}</p>
       <form className="form" onSubmit={submit} noValidate>
         <Field label={`${t('username')} *`} hint={avail ? t('signup.available') : t('signup.usernameHint')} error={avail === false ? errText(lang, 'username_taken') : undefined}>

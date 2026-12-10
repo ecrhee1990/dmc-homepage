@@ -3,11 +3,12 @@ import { Link, Navigate } from 'react-router-dom';
 import type { Certificate, Child, L10n, Notice, PublicMember } from '../../shared/types';
 import { useApp } from '../App';
 import { call } from '../api';
-import { Alert, AppStatusBadge, CodeBox, Empty, Field, useAction, useLoad } from '../components/ui';
+import { Alert, AppStatusBadge, CodeBox, Empty, Field, QrBox, useAction, useLoad } from '../components/ui';
 import { fmtDate, pick } from '../i18n';
 
 interface AppRow {
   accessInfo?: L10n;
+  wechatQr?: string;
   id: string; programId: string; status: string; statusNote?: string; createdAt: string;
   programTitle: L10n; trackNames: L10n[]; participantName: string; participant: { kind: string };
   attended: number; sessionsHeld: number; certificateId?: string;
@@ -60,6 +61,7 @@ export default function MyPage() {
                   {a.accessInfo && pick(a.accessInfo, lang) && (
                     <div className="access-info"><b>{t('my.access')}</b><p className="pre">{pick(a.accessInfo, lang)}</p></div>
                   )}
+                  <QrBox src={a.wechatQr} />
                   {a.programId === 'online-korean' && ['pending', 'approved'].includes(a.status) && <p className="note">{t('apply.nextTrial')}</p>}
                   <div className="row">
                     {a.certificateId && <Link className="btn ghost" to={path(`/certificate/${a.certificateId}`)}>{t('cert.title')}</Link>}
