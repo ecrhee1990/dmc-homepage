@@ -1255,7 +1255,13 @@ export const handlers: Record<string, Handler> = {
         s.blogId = b;
       }
       // Search console codes: the whole <meta ...> tag or just its content value can be pasted.
-      const code = (v: unknown) => { const t = str(v, 400); return (t.match(/content=["']([^"']+)["']/)?.[1] ?? t).replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 100); };
+      // Several codes may be kept (one per site address, e.g. old and new domain), separated by spaces.
+      const code = (v: unknown) => {
+        const t = str(v, 1000);
+        const tags = [...t.matchAll(/content=["']([^"']+)["']/g)].map((m) => m[1]);
+        const parts = [...t.replace(/<meta[^>]*>/gi, ' ').split(/[\s,]+/), ...tags];
+        return [...new Set(parts.map((x) => x.replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 100)).filter(Boolean))].slice(0, 5).join(' ');
+      };
       if (a.googleVerify !== undefined) s.googleVerify = code(a.googleVerify) || undefined;
       if (a.naverVerify !== undefined) s.naverVerify = code(a.naverVerify) || undefined;
       s.directorName = str(a.directorName, 40);

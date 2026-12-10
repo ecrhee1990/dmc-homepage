@@ -87,8 +87,8 @@ export function renderPage(html: string, db: DB, pathname: string, origin: strin
       head.push(`<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`);
     }
   } else if (privatePage) head.push('<meta name="robots" content="noindex" />');
-  if (verify.google) head.push(`<meta name="google-site-verification" content="${esc(verify.google)}" />`);
-  if (verify.naver) head.push(`<meta name="naver-site-verification" content="${esc(verify.naver)}" />`);
+  for (const c of (verify.google ?? '').split(' ').filter(Boolean)) head.push(`<meta name="google-site-verification" content="${esc(c)}" />`);
+  for (const c of (verify.naver ?? '').split(' ').filter(Boolean)) head.push(`<meta name="naver-site-verification" content="${esc(c)}" />`);
   let out = html.replace('<html lang="ko">', `<html lang="${lang === 'zh' ? 'zh-Hans' : 'ko'}">`);
   if (info) out = out.replace(/<title>[\s\S]*?<\/title>/, '').replace(/<meta name="description"[^>]*>/, '');
   out = out.replace('</head>', `${head.join('\n    ')}\n  </head>`);

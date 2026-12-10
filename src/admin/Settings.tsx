@@ -46,7 +46,7 @@ export function AdminSettings() {
         <legend>검색 등록 (구글·네이버)</legend>
         <p className="muted small">Google Search Console과 네이버 서치어드바이저에서 ‘HTML 태그’로 소유 확인을 고르면 나오는 &lt;meta …&gt; 태그를 통째로 붙여 넣고 저장하세요. 저장 뒤 그 사이트에서 ‘확인’을 누르면 돼요.</p>
         <label className="field"><span className="field-l">구글 확인 태그</span><input value={s.googleVerify ?? ''} placeholder='<meta name="google-site-verification" content="…" />' onChange={(e) => setS({ ...s, googleVerify: e.target.value })} /></label>
-        <label className="field"><span className="field-l">네이버 확인 태그</span><input value={s.naverVerify ?? ''} placeholder='<meta name="naver-site-verification" content="…" />' onChange={(e) => setS({ ...s, naverVerify: e.target.value })} /></label>
+        <label className="field"><span className="field-l">네이버 확인 태그 (여러 개면 한 칸 띄우고 이어서 붙여넣기)</span><input value={s.naverVerify ?? ''} placeholder='<meta name="naver-site-verification" content="…" />' onChange={(e) => setS({ ...s, naverVerify: e.target.value })} /></label>
       </fieldset>
       <label className="field"><span className="field-l">네이버 블로그 아이디 (비우면 연동 끔)</span><input value={s.blogId ?? ''} placeholder="happy_multiculture" onChange={(e) => setS({ ...s, blogId: e.target.value.trim() })} /></label>
       <L10nInput label="센터가 걸어온 길 (센터 소개)" value={s.story ?? { ko: '', zh: '' }} onChange={(v) => setS({ ...s, story: v })} area />
