@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { Child, L10n, PublicMember, VolunteerLog } from '../../shared/types';
-import { regionText } from '../../shared/regions';
+import { REGION_FILTERS, REGIONS, regionText } from '../../shared/regions';
+import { RegionFields, regionValue } from '../components/RegionFields';
+import { Field } from '../components/ui';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, AppStatusBadge, Empty, useAction, useLoad } from '../components/ui';
@@ -37,8 +39,8 @@ function downloadRoster(rows: Row[]) {
 
 export default function AdminMembers() {
   const { me } = useApp();
-  const [f, setF] = useState({ q: '', tag: '', role: '' });
-  const { data, reload } = useLoad<Row[]>('adminMembers', f, [f.q, f.tag, f.role]);
+  const [f, setF] = useState({ q: '', tag: '', role: '', region: '' });
+  const { data, reload } = useLoad<Row[]>('adminMembers', f, [f.q, f.tag, f.role, f.region]);
   const [open, setOpen] = useState<string | null>(null);
   if (open) return <MemberDetail id={open} onBack={() => { setOpen(null); reload(); }} />;
   return (
@@ -48,6 +50,12 @@ export default function AdminMembers() {
         <select value={f.tag} onChange={(e) => setF({ ...f, tag: e.target.value })} aria-label="분류">
           <option value="">모든 분류</option>
           {Object.entries(TAGS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <select value={f.region} onChange={(e) => setF({ ...f, region: e.target.value })} aria-label="사는 지역">
+          {REGION_FILTERS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          <optgroup label="시·도별">
+            {REGIONS.filter((r) => !['cn', 'abroad'].includes(r.code)).map((r) => <option key={r.code} value={r.code}>{r.name.ko}</option>)}
+          </optgroup>
         </select>
         <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} aria-label="권한">
           <option value="">모든 권한</option>
@@ -62,11 +70,12 @@ export default function AdminMembers() {
           </div>
           {me?.role === 'super' && <p className="muted small">지금 화면에 걸러진 회원만 내려받아요. 개인정보가 담긴 파일이니 공유하지 말고, 다 쓰면 지워 주세요.</p>}
           <table className="stack list">
-            <thead><tr><th>이름</th><th>아이디</th><th>전화</th><th>분류</th><th>신청</th><th>가입일</th></tr></thead>
+            <thead><tr><th>이름</th><th>사는 지역</th><th>아이디</th><th>전화</th><th>분류</th><th>신청</th><th>가입일</th></tr></thead>
             <tbody>
               {data.map((m) => (
                 <tr key={m.id} onClick={() => setOpen(m.id)} className="clickable">
                   <td><button className="linklike" onClick={() => setOpen(m.id)}>{m.name}{m.nameZh ? ` (${m.nameZh})` : ''}</button>{m.role !== 'member' && <small className="badge">{ROLE[m.role]}</small>}</td>
+                  <td className={m.region && ['cn', 'abroad'].includes(m.region.code) ? 'region-out' : ''}>{regionText(m.region) || <span className="muted">미입력</span>}</td>
                   <td>{m.username}</td>
                   <td className="nowrap">{phoneFmt(m.phone)}</td>
                   <td>{m.tags.map((t) => TAGS[t] ?? t).join(', ')}</td>
@@ -92,6 +101,7 @@ function MemberDetail({ id, onBack }: { id: string; onBack(): void }) {
   const { data, reload } = useLoad<Detail>('adminMember', { id }, [id]);
   const [memo, setMemo] = useState<string | null>(null);
   const [temp, setTemp] = useState('');
+  const [editing, setEditing] = useState(false);
   const { run, busy, error } = useAction();
   if (!data) return <p>불러오는 중…</p>;
   const m = data.member;
@@ -103,7 +113,9 @@ function MemberDetail({ id, onBack }: { id: string; onBack(): void }) {
     <div>
       <button className="linklike" onClick={onBack}>← 회원 목록</button>
       <h2 className="h3">{m.name}{m.nameZh ? ` (${m.nameZh})` : ''} <small className="muted">{m.username}</small></h2>
-      <dl className="meta">
+      {me?.role === 'super' && !editing && <button className="btn ghost" onClick={() => setEditing(true)}>회원 정보 수정</button>}
+      {editing && <MemberEdit m={m} onDone={(saved) => { setEditing(false); if (saved) reload(); }} />}
+      {!editing && <dl className="meta">
         <dt>휴대전화</dt><dd>{phoneFmt(m.phone)} · {VS[m.phoneVerified]}</dd>
         <dt>이메일</dt><dd>{m.email ? `${m.email} · ${VS[m.emailVerified]}` : '없음'}</dd>
         <dt>위챗 ID</dt><dd>{m.wechatId || '없음'}</dd>
@@ -112,7 +124,7 @@ function MemberDetail({ id, onBack }: { id: string; onBack(): void }) {
         <dt>안내 언어</dt><dd>{m.preferredLang === 'zh' ? '中文' : '한국어'}</dd>
         <dt>동의</dt><dd>개인정보 {fmtDate(m.consents.privacyAt)} · 사진 게시 {m.consents.photo ? '동의' : '비동의'} · 문자 수신 {m.consents.sms ? '동의' : '비동의'}</dd>
         <dt>가입일</dt><dd>{fmtDate(m.createdAt)}</dd>
-      </dl>
+      </dl>}
       <fieldset className="tags">
         <legend>분류 (여러 개 선택 가능)</legend>
         {Object.entries(TAGS).map(([k, v]) => (
@@ -148,5 +160,36 @@ function MemberDetail({ id, onBack }: { id: string; onBack(): void }) {
       )}
       <Alert kind="error">{error}</Alert>
     </div>
+  );
+}
+
+/** 최고관리자: 회원 정보 직접 수정. 전화·이메일을 바꾸면 인증 표시는 지워져요. */
+function MemberEdit({ m, onDone }: { m: PublicMember; onDone(saved: boolean): void }) {
+  const [f, setF] = useState({ name: m.name, nameZh: m.nameZh ?? '', phone: m.phone, email: m.email ?? '', wechatId: m.wechatId ?? '', koreanLevel: m.koreanLevel ?? '', lang: m.preferredLang });
+  const [region, setRegion] = useState(regionValue(m.region));
+  const { run, busy, error } = useAction();
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  return (
+    <form className="form panel" onSubmit={(e) => { e.preventDefault(); run(() => call('adminUpdateMember', { id: m.id, ...f, region })).then((r) => r && onDone(true)); }}>
+      <Field label="한글 이름 *"><input value={f.name} onChange={set('name')} required /></Field>
+      <Field label="중국어 이름"><input value={f.nameZh} onChange={set('nameZh')} lang="zh-Hans" /></Field>
+      <Field label="휴대전화 *" hint="바꾸면 ‘인증’ 표시가 지워져요."><input type="tel" value={f.phone} onChange={set('phone')} required /></Field>
+      <Field label="이메일"><input type="email" value={f.email} onChange={set('email')} /></Field>
+      <Field label="위챗 ID"><input value={f.wechatId} onChange={set('wechatId')} /></Field>
+      <Field label="한국어 수준">
+        <select value={f.koreanLevel} onChange={set('koreanLevel')}>
+          <option value="">미입력</option><option value="none">처음</option><option value="beginner">초급</option><option value="intermediate">중급</option><option value="advanced">고급</option>
+        </select>
+      </Field>
+      <RegionFields value={region} onChange={setRegion} />
+      <Field label="안내 언어">
+        <select value={f.lang} onChange={set('lang')}><option value="ko">한국어</option><option value="zh">中文</option></select>
+      </Field>
+      <Alert kind="error">{error}</Alert>
+      <div className="row">
+        <button className="btn" disabled={busy}>저장</button>
+        <button type="button" className="btn ghost" onClick={() => onDone(false)}>취소</button>
+      </div>
+    </form>
   );
 }

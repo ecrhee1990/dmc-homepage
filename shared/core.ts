@@ -1,7 +1,7 @@
 // Business rules for the whole site. The server runs these with the signed-in member taken from an
 // HTTP-only session cookie, so permissions are enforced server-side. The browser preview runs the
 // same code against test data in localStorage.
-import { CITIES, REGIONS, REGION_WRITE_IN } from './regions';
+import { CITIES, REGIONS, REGION_WRITE_IN, regionMatches } from './regions';
 import type {
   SmsCampaign,
   MemberTag,
@@ -750,8 +750,9 @@ export const handlers: Record<string, Handler> = {
         .filter((x) => (!a?.programId || x.programId === a.programId) && (!a?.status || x.status === a.status))
         .map((x) => {
           const m = db.members.find((mm) => mm.id === x.memberId);
-          return { ...appView(db, x), member: m ? { id: m.id, name: m.name, username: m.username, phone: m.phone, wechatId: m.wechatId, koreanLevel: m.koreanLevel } : null };
+          return { ...appView(db, x), region: x.region ?? m?.region, member: m ? { id: m.id, name: m.name, username: m.username, phone: m.phone, wechatId: m.wechatId, koreanLevel: m.koreanLevel } : null };
         })
+        .filter((x) => regionMatches(x.region, str(a?.region, 20)))
         .filter((x) => !q || [x.member?.name, x.member?.username, x.member?.phone, x.participantName].some((v) => v?.toLowerCase().includes(q)))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     },
@@ -937,6 +938,7 @@ export const handlers: Record<string, Handler> = {
       return db.members
         .filter((m) => !a?.tag || m.tags.includes(a.tag))
         .filter((m) => !a?.role || m.role === a.role)
+        .filter((m) => regionMatches(m.region, str(a?.region, 20)))
         .filter((m) => !q || m.name.toLowerCase().includes(q) || (m.nameZh ?? '').includes(q) || m.username.includes(q) || (qDigits.length >= 3 && m.phone.includes(qDigits)) || (m.wechatId ?? '').toLowerCase().includes(q) || (m.email ?? '').includes(q))
         .map((m) => ({ ...strip(m), applications: db.applications.filter((x) => x.memberId === m.id).length }))
         .sort((x, y) => y.createdAt.localeCompare(x.createdAt));
@@ -952,6 +954,31 @@ export const handlers: Record<string, Handler> = {
         applications: db.applications.filter((x) => x.memberId === m.id).map((x) => appView(db, x)),
         volunteers: db.volunteers.filter((v) => v.memberId === m.id),
       };
+    },
+  },
+  // 최고관리자가 회원 정보를 직접 고쳐요 (아이디·비밀번호·동의 기록은 제외).
+  adminUpdateMember: {
+    level: 'super',
+    write: true,
+    fn: ({ db }, a) => {
+      const m = need(db.members.find((x) => x.id === a.id));
+      const name = str(a.name, 20).trim();
+      if (!isHangulName(name)) throw new AppError('bad_name');
+      const nameZh = str(a.nameZh, 20).trim();
+      if (nameZh && !isChineseName(nameZh)) throw new AppError('bad_name_zh');
+      const phone = normPhone(a.phone);
+      if (!isKoreanMobile(phone)) throw new AppError('bad_phone');
+      const email = str(a.email, 120).trim();
+      if (email && !isEmail(email)) throw new AppError('bad_email');
+      if (phone !== m.phone) { m.phone = phone; m.phoneVerified = 'none'; }
+      if (email !== (m.email ?? '')) { m.email = email || undefined; m.emailVerified = 'none'; }
+      m.name = name;
+      m.nameZh = nameZh || undefined;
+      m.wechatId = str(a.wechatId, 60).trim() || undefined;
+      m.koreanLevel = ['none', 'beginner', 'intermediate', 'advanced'].includes(a.koreanLevel) ? a.koreanLevel : undefined;
+      if (a.lang === 'ko' || a.lang === 'zh') m.preferredLang = a.lang;
+      m.region = a.region?.code ? cleanRegion(a.region) : undefined;
+      return strip(m);
     },
   },
   setMemberTags: {

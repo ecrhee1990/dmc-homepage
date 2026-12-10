@@ -45,3 +45,14 @@ export function regionText(r: { code: string; city?: string; detail?: string } |
   const city = r.city ? (CITIES[r.code]?.find((c) => c[0] === r.city)?.[lang === 'zh' ? 1 : 0] ?? r.city) : '';
   return [name, city, r.detail].filter(Boolean).join(' ');
 }
+
+/** Region filter used in admin lists: '' all, 'kr' anywhere in Korea, 'none' not entered, or one code (e.g. 'cn'). */
+export const REGION_FILTERS: [string, string][] = [
+  ['', '모든 지역'], ['kr', '한국 거주 (전체)'], ['cn', '중국 거주'], ['abroad', '그 밖의 해외'], ['none', '지역 미입력'],
+];
+export function regionMatches(r: { code: string } | undefined, filter: string) {
+  if (!filter) return true;
+  if (filter === 'none') return !r?.code;
+  if (filter === 'kr') return !!r?.code && !REGION_WRITE_IN.includes(r.code);
+  return r?.code === filter;
+}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import type { Inquiry, L10n, Program } from '../../shared/types';
-import { regionText } from '../../shared/regions';
+import { REGION_FILTERS, regionText } from '../../shared/regions';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, AppStatusBadge, Empty, useAction, useLoad } from '../components/ui';
@@ -83,8 +83,8 @@ export const phoneFmt = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$
 
 function Applications() {
   const { site } = useApp();
-  const [filter, setFilter] = useState({ programId: '', status: 'pending', q: '' });
-  const { data, reload } = useLoad<AdminApp[]>('adminApplications', filter, [filter.programId, filter.status, filter.q]);
+  const [filter, setFilter] = useState({ programId: '', status: 'pending', q: '', region: '' });
+  const { data, reload } = useLoad<AdminApp[]>('adminApplications', filter, [filter.programId, filter.status, filter.q, filter.region]);
   const programs = useLoad<Program[]>('adminPrograms').data ?? site!.programs;
   const { run, busy, error } = useAction();
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -101,6 +101,9 @@ function Applications() {
         <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })} aria-label="상태">
           <option value="">모든 상태</option>
           {STATUSES.map((s) => <option key={s} value={s}>{ST_KO[s]}</option>)}
+        </select>
+        <select value={filter.region} onChange={(e) => setFilter({ ...filter, region: e.target.value })} aria-label="사는 지역">
+          {REGION_FILTERS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         <input type="search" placeholder="이름·아이디·전화 검색" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} />
       </div>
