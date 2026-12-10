@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Child, L10n, PublicMember, VolunteerLog } from '../../shared/types';
+import { regionText } from '../../shared/regions';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, AppStatusBadge, Empty, useAction, useLoad } from '../components/ui';
@@ -82,6 +83,7 @@ function MemberDetail({ id, onBack }: { id: string; onBack(): void }) {
         <dt>휴대전화</dt><dd>{phoneFmt(m.phone)} · {VS[m.phoneVerified]}</dd>
         <dt>이메일</dt><dd>{m.email ? `${m.email} · ${VS[m.emailVerified]}` : '없음'}</dd>
         <dt>위챗 ID</dt><dd>{m.wechatId || '없음'}</dd>
+        <dt>사는 지역</dt><dd>{regionText(m.region) || '미입력'}</dd>
         <dt>한국어 수준</dt><dd>{m.koreanLevel ?? '미입력'}</dd>
         <dt>안내 언어</dt><dd>{m.preferredLang === 'zh' ? '中文' : '한국어'}</dd>
         <dt>동의</dt><dd>개인정보 {fmtDate(m.consents.privacyAt)} · 사진 게시 {m.consents.photo ? '동의' : '비동의'}</dd>

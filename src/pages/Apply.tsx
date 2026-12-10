@@ -5,7 +5,7 @@ import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Consent, Field, QrBox, useAction } from '../components/ui';
 import { pick } from '../i18n';
-import { REGIONS, REGION_WRITE_IN } from '../../shared/regions';
+import { RegionFields } from '../components/RegionFields';
 
 export default function Apply() {
   const { id } = useParams();
@@ -130,28 +130,7 @@ export default function Apply() {
           )}
         </fieldset>
 
-        <Field label={`${t('apply.region')} *`}>
-          <select value={region.code} onChange={(e) => setRegion({ code: e.target.value, detail: REGION_WRITE_IN.includes(e.target.value) === REGION_WRITE_IN.includes(region.code) ? region.detail : '' })} required>
-            <option value="">{t('apply.regionPick')}</option>
-            <optgroup label={t('apply.regionKr')}>
-              {REGIONS.filter((r) => !REGION_WRITE_IN.includes(r.code)).map((r) => <option key={r.code} value={r.code}>{pick(r.name, lang)}</option>)}
-            </optgroup>
-            <optgroup label={t('apply.regionOut')}>
-              {REGIONS.filter((r) => REGION_WRITE_IN.includes(r.code)).map((r) => <option key={r.code} value={r.code}>{pick(r.name, lang)}</option>)}
-            </optgroup>
-          </select>
-        </Field>
-        {region.code && (
-          <Field label={region.code === 'cn' ? `${t('apply.regionDetailCn')} *` : region.code === 'abroad' ? `${t('apply.regionDetailAbroad')} *` : t('apply.regionDetailKr')}>
-            <input
-              value={region.detail}
-              maxLength={60}
-              required={REGION_WRITE_IN.includes(region.code)}
-              placeholder={t(region.code === 'cn' ? 'apply.regionDetailCnPh' : region.code === 'abroad' ? 'apply.regionDetailAbroadPh' : 'apply.regionDetailKrPh')}
-              onChange={(e) => setRegion({ ...region, detail: e.target.value })}
-            />
-          </Field>
-        )}
+        <RegionFields value={region} onChange={setRegion} />
 
         <Field label={t('apply.memo')}>
           <textarea rows={3} value={memo} onChange={(e) => setMemo(e.target.value)} />

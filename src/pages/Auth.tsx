@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { PublicMember } from '../../shared/types';
+import { RegionFields } from '../components/RegionFields';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Consent, Field, useAction } from '../components/ui';
@@ -59,6 +60,7 @@ export function Signup() {
   const nav = useNavigate();
   const { returnTo, fallback } = useReturnTo();
   const [f, setF] = useState({ username: '', password: '', password2: '', name: '', nameZh: '', phone: '', email: '', wechatId: '', koreanLevel: '', lang });
+  const [region, setRegion] = useState({ code: '', detail: '' });
   const [code, setCode] = useState('');
   const [codeInfo, setCodeInfo] = useState<{ sent: boolean; previewCode?: string } | null>(null);
   const [avail, setAvail] = useState<boolean | null>(null);
@@ -74,7 +76,7 @@ export function Signup() {
     e.preventDefault();
     if (f.password !== f.password2) return setError(errText(lang, 'password_mismatch'));
     const r = await run(() =>
-      call<{ member: PublicMember }>('register', { ...f, phoneCode: code || undefined, consentPrivacy: cPrivacy, consentPhoto: cPhoto, over14 }),
+      call<{ member: PublicMember }>('register', { ...f, region, phoneCode: code || undefined, consentPrivacy: cPrivacy, consentPhoto: cPhoto, over14 }),
     );
     if (r) {
       setMe(r.member);
@@ -140,6 +142,7 @@ export function Signup() {
             {['', 'none', 'beginner', 'intermediate', 'advanced'].map((l) => <option key={l} value={l}>{t(`lvl.${l}`)}</option>)}
           </select>
         </Field>
+        <RegionFields value={region} onChange={setRegion} />
         <Field label={t('signup.lang')}>
           <select value={f.lang} onChange={set('lang')}>
             <option value="ko">한국어</option>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import type { Certificate, Child, L10n, Notice, PublicMember } from '../../shared/types';
+import { RegionFields } from '../components/RegionFields';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, AppStatusBadge, CodeBox, Empty, Field, QrBox, useAction, useLoad } from '../components/ui';
@@ -123,6 +124,7 @@ function Profile({ member, childList, onChange }: { member: PublicMember; childL
   const { t, site } = useApp();
   const live = site?.mode !== 'preview';
   const [f, setF] = useState({ nameZh: member.nameZh ?? '', email: member.email ?? '', wechatId: member.wechatId ?? '', koreanLevel: member.koreanLevel ?? '', lang: member.preferredLang, consentPhoto: member.consents.photo });
+  const [region, setRegion] = useState({ code: member.region?.code ?? '', detail: member.region?.detail ?? '' });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   const [ok, setOk] = useState('');
   const { run, busy, error } = useAction();
@@ -151,7 +153,7 @@ function Profile({ member, childList, onChange }: { member: PublicMember; childL
           <CodeBox send={() => call('sendEmailCode')} verify={(code) => call<PublicMember>('verifyEmail', { code }).then(onChange)} onVerified={() => undefined} />
         </>
       )}
-      <form className="form" onSubmit={(e) => { e.preventDefault(); save(f); }}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); save({ ...f, region }); }}>
         <Field label={t('signup.email')}><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label={t('signup.nameZh')} hint={t('signup.nameZhHint')}><input lang="zh-Hans" value={f.nameZh} onChange={(e) => setF({ ...f, nameZh: e.target.value })} /></Field>
         <Field label={t('signup.wechat')}><input value={f.wechatId} onChange={(e) => setF({ ...f, wechatId: e.target.value })} /></Field>
@@ -160,6 +162,7 @@ function Profile({ member, childList, onChange }: { member: PublicMember; childL
             {['', 'none', 'beginner', 'intermediate', 'advanced'].map((l) => <option key={l} value={l}>{t(`lvl.${l}`)}</option>)}
           </select>
         </Field>
+        <RegionFields value={region} onChange={setRegion} />
         <Field label={t('signup.lang')}>
           <select value={f.lang} onChange={(e) => setF({ ...f, lang: e.target.value as 'ko' | 'zh' })}>
             <option value="ko">한국어</option><option value="zh">中文</option>

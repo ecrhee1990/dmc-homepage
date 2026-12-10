@@ -213,6 +213,14 @@ function siteSettings(s: Settings) {
   return rest;
 }
 
+function cleanRegion(v: any): Region {
+  const code = str(v?.code, 20);
+  if (!REGIONS.some((r) => r.code === code)) throw new AppError('region_required');
+  const region: Region = { code, detail: str(v?.detail, 60) || undefined };
+  if (REGION_WRITE_IN.includes(code) && !region.detail) throw new AppError('region_detail_required');
+  return region;
+}
+
 const koreaDate = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
 
 /** Status as visitors see it today: 모집 중 turns into 모집 예정 / 모집 마감 by the recruiting dates, and any
@@ -338,6 +346,7 @@ export const handlers: Record<string, Handler> = {
       if (email && !isEmail(email)) throw new AppError('bad_email');
       if (!a.consentPrivacy) throw new AppError('consent_required');
       if (!a.over14) throw new AppError('over14_required');
+      const region = cleanRegion(a.region);
       if (db.members.some((m) => m.username === username)) throw new AppError('username_taken', 409);
       let phoneVerified: VerifyState = 'none';
       if (a.phoneCode) {
@@ -358,6 +367,7 @@ export const handlers: Record<string, Handler> = {
         wechatId: str(a.wechatId, 60) || undefined,
         koreanLevel: ['none', 'beginner', 'intermediate', 'advanced'].includes(a.koreanLevel) ? a.koreanLevel : undefined,
         preferredLang: a.lang === 'zh' ? 'zh' : 'ko',
+        region,
         role: 'member',
         tags: [],
         consents: { privacyAt: t, photo: !!a.consentPhoto, photoAt: t },
@@ -478,6 +488,7 @@ export const handlers: Record<string, Handler> = {
     write: true,
     fn: async (c, a) => {
       const m = c.actor!;
+      if (a.region !== undefined) m.region = cleanRegion(a.region);
       if (a.name !== undefined) {
         if (!isHangulName(str(a.name))) throw new AppError('bad_name');
         m.name = str(a.name, 20);
@@ -552,10 +563,7 @@ export const handlers: Record<string, Handler> = {
       const p = need(db.programs.find((x) => x.id === a.programId && x.status !== 'hidden'));
       if (effectiveStatus(p, koreaDate(c.env.now())) !== 'recruiting') throw new AppError('not_recruiting');
       if (!a.consentPrivacy) throw new AppError('consent_required');
-      const regionCode = str(a.region?.code, 20);
-      if (!REGIONS.some((r) => r.code === regionCode)) throw new AppError('region_required');
-      const region: Region = { code: regionCode, detail: str(a.region?.detail, 60) || undefined };
-      if (REGION_WRITE_IN.includes(regionCode) && !region.detail) throw new AppError('region_detail_required');
+      const region = cleanRegion(a.region);
       const trackIds: string[] = Array.isArray(a.trackIds) ? a.trackIds.map(String) : [];
       if (p.tracks.length) {
         if (!trackIds.length || trackIds.some((t) => !p.tracks.some((x) => x.id === t))) throw new AppError('track_required');
