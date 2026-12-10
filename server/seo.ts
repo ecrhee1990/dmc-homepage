@@ -63,7 +63,7 @@ function pageInfo(db: DB, lang: Lang, rest: string[]): PageInfo | null {
 
 const OUTREACH = {
   ko: '찾아가는 인성교육: 센터 강사가 기업·학교, 다문화 아이들이 모인 곳으로 직접 찾아가 인성교육을 해요.',
-  zh: '上门品格教育：中心讲师走进企业、学校和多文化儿童聚集的地方，开展品格教育。',
+  zh: '走进现场的心灵教育：中心讲师走进企业、学校和多文化儿童聚集的地方，开展心灵（人性）教育。',
 };
 
 /** Fill index.html for one URL. Returns null for paths that are not public pages (they get the plain app). */
