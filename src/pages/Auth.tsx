@@ -148,7 +148,7 @@ export function Signup() {
         </Field>
         <Consent checked={cPrivacy} onChange={setCPrivacy} label={t('consent.privacy')} details={t('consent.signupText')} />
         <Consent checked={over14} onChange={setOver14} label={t('consent.over14')} />
-        <Consent checked={cPhoto} onChange={setCPhoto} label={t('consent.photo')} />
+        <Consent checked={cPhoto} onChange={setCPhoto} label={t('consent.photo')} details={t('consent.photoText')} />
         <Alert kind="error">{error}</Alert>
         <button className="btn big full" disabled={busy}>{t('signup.submit')}</button>
       </form>

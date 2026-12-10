@@ -132,7 +132,7 @@ export default function Apply() {
         </Field>
 
         <Consent checked={cPrivacy} onChange={setCPrivacy} label={t('consent.privacy')} details={t('consent.applyText')} />
-        <Consent checked={cPhoto} onChange={setCPhoto} label={t('consent.photo')} />
+        <Consent checked={cPhoto} onChange={setCPhoto} label={t('consent.photo')} details={t('consent.photoText')} />
 
         <Alert kind="error">{error}</Alert>
         <button className="btn big full" disabled={busy}>{pick(p.applyLabel, lang) || t('prog.apply')}</button>

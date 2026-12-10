@@ -66,6 +66,7 @@ interface AdminApp {
   programTitle: L10n; trackNames: L10n[]; participantName: string; participant: { kind: string };
   child?: { name: string; birthYear: number; relation: string };
   consents: { photo: boolean; guardianAt?: string };
+  photoOk?: boolean;
   member: { id: string; name: string; username: string; phone: string; wechatId?: string; koreanLevel?: string } | null;
 }
 
@@ -112,7 +113,7 @@ function Applications() {
                 {a.participant.kind === 'child' && a.child && (<><dt>참여 자녀</dt><dd>{a.child.name} · {a.child.birthYear}년생 · {a.child.relation || '관계 미입력'} · 보호자 동의 {a.consents.guardianAt ? '있음' : '없음'}</dd></>)}
                 <dt>연락처</dt><dd>{a.member ? phoneFmt(a.member.phone) : ''}{a.member?.wechatId ? ` · 위챗 ${a.member.wechatId}` : ''}</dd>
                 {a.member?.koreanLevel && (<><dt>한국어</dt><dd>{LVL[a.member.koreanLevel]}</dd></>)}
-                <dt>신청일</dt><dd>{fmtDate(a.createdAt)} · 사진 게시 {a.consents.photo ? '동의' : '비동의'}</dd>
+                <dt>신청일</dt><dd>{fmtDate(a.createdAt)} · 사진 게시 {a.photoOk ? '동의' : <b className="no-photo">비동의</b>}</dd>
                 {a.memo && (<><dt>남긴 말</dt><dd>{a.memo}</dd></>)}
                 {a.statusNote && (<><dt>안내</dt><dd>{a.statusNote}</dd></>)}
               </dl>

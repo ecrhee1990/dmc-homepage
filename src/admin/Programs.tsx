@@ -146,7 +146,7 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
   );
 }
 
-interface RosterApp { id: string; participantName: string; trackIds: string[]; status: string; certificateId?: string; participant: { kind: string } }
+interface RosterApp { id: string; participantName: string; photoOk?: boolean; trackIds: string[]; status: string; certificateId?: string; participant: { kind: string } }
 
 function Roster({ programId, onBack }: { programId: string; onBack(): void }) {
   const { path } = useApp();
@@ -176,6 +176,7 @@ function Roster({ programId, onBack }: { programId: string; onBack(): void }) {
         <button className="btn" disabled={busy || !form.date} onClick={() => run(() => call('addSession', { programId: p.id, ...form })).then((r) => { if (r) { setForm({ ...form, date: '', title: '' }); reload(); } })}>회차 추가</button>
       </div>
       <Alert kind="error">{error}</Alert>
+      {applications.some((a) => !a.photoOk) && <p className="muted small"><span className="no-photo">사진 X</span> 표시된 사람은 사진 게시에 동의하지 않았어요. 홈페이지·SNS에 사진을 올릴 때 빼거나 얼굴을 가려 주세요.</p>}
       {applications.length === 0 ? <Empty>승인된 참여자가 없어요. 신청 관리에서 먼저 승인해 주세요.</Empty> : sessions.length === 0 ? <Empty>회차를 추가하면 출석을 체크할 수 있어요.</Empty> : (
         <div className="scroll">
           <table className="att">
@@ -194,7 +195,7 @@ function Roster({ programId, onBack }: { programId: string; onBack(): void }) {
             <tbody>
               {applications.map((a) => (
                 <tr key={a.id}>
-                  <th scope="row">{a.participantName}{a.participant.kind === 'child' && <small>자녀</small>}</th>
+                  <th scope="row">{a.participantName}{a.participant.kind === 'child' && <small>자녀</small>}{!a.photoOk && <small className="no-photo" title="사진 게시에 동의하지 않았어요. 이 사람이 나온 사진은 올리지 말거나 얼굴을 가려 주세요.">사진 X</small>}</th>
                   {sessions.map((s) => (
                     <td key={s.id}>
                       {inSession(s, a) ? (

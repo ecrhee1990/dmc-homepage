@@ -566,3 +566,5 @@ div.narrow { max-width: 760px; }
 .qr-box p { margin: 6px 0 0; }
 @media (max-width: 520px) { .qr-box { flex-direction: column; text-align: center; } .qr-box img { width: 240px; max-height: 320px; } }
 .error-text { color: #c0392b; font-weight: 600; }
+
+.no-photo { display: inline-block; margin-left: .35em; padding: 0 .4em; border-radius: 4px; background: #fdecea; color: #b42318; font-size: .78em; font-weight: 600; }

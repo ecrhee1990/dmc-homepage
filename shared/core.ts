@@ -187,6 +187,9 @@ function appView(db: DB, a: Application) {
   const sessions = db.sessions.filter((s) => s.programId === a.programId && s.date <= today && (!s.trackId || a.trackIds.includes(s.trackId)));
   const present = db.attendance.filter((x) => x.applicationId === a.id && x.present).length;
   const child = a.participant.kind === 'child' ? db.children.find((ch) => a.participant.kind === 'child' && ch.id === a.participant.childId) : undefined;
+  // Photo consent in force: the member's later choice on My Page wins over the one given when applying.
+  const m = db.members.find((x) => x.id === a.memberId);
+  const photoOk = m && m.consents.photoAt > a.createdAt ? m.consents.photo : a.consents.photo;
   return {
     ...a,
     programTitle: p?.title ?? { ko: '', zh: '' },
@@ -198,6 +201,7 @@ function appView(db: DB, a: Application) {
     certificateId: db.certificates.find((x) => x.applicationId === a.id)?.id,
     accessInfo: ['pending', 'approved'].includes(a.status) ? p?.accessInfo : undefined,
     wechatQr: ['pending', 'approved'].includes(a.status) ? p?.wechatQr : undefined,
+    photoOk,
   };
 }
 
