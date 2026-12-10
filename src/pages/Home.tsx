@@ -8,6 +8,7 @@ const ACTS = [
   ['act.family', '/programs?cat=family', 'family'],
   ['act.exchange', '/programs?cat=exchange', 'exchange'],
   ['act.senior', '/programs?cat=senior', 'senior'],
+  ['act.outreach', '/contact', 'outreach'],
   ['act.counsel', '/counsel', 'counsel'],
 ] as const;
 

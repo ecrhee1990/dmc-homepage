@@ -122,6 +122,7 @@ export function NavIcon({ name }: { name: string }) {
     case 'family': return <svg {...common}><circle cx="8" cy="7" r="3" /><circle cx="17" cy="9" r="2.3" /><path d="M2.5 20a5.5 5.5 0 0 1 11 0" /><path d="M13.5 20a4 4 0 0 1 8 0" /></svg>;
     case 'exchange': return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z" /></svg>;
     case 'senior': return <svg {...common}><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.5 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" /></svg>;
+    case 'outreach': return <svg {...common}><rect x="3" y="4" width="18" height="11" rx="1.5" /><path d="M8 20l4-5 4 5" /><path d="M7 8h6M7 11h4" /></svg>;
     case 'counsel': return <svg {...common}><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12z" /><path d="M8.5 11h.01M12 11h.01M15.5 11h.01" /></svg>;
     default: return <svg {...common}><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></svg>;
   }

@@ -56,10 +56,15 @@ function pageInfo(db: DB, lang: Lang, rest: string[]): PageInfo | null {
   if (sec === 'programs') extra = list(progs.map((p) => ({ href: `/${lang}/programs/${p.id}`, title: pick(p.title, lang), text: pick(p.summary, lang) })));
   if (sec === 'news') extra = list(posts(['notice', 'review', 'blog']).slice(0, 30).map((p) => ({ href: `/${lang}/news/${p.id}`, title: pick(p.title, lang) })));
   if (sec === 'life') extra = list(posts(['life']).slice(0, 30).map((p) => ({ href: `/${lang}/life/${p.id}`, title: pick(p.title, lang), text: pick(p.body, lang) })));
-  if (sec === 'about') extra = `<p>${esc(cut(pick(db.settings.story, lang), 1500))}</p>`;
+  if (sec === 'about') extra = `<p>${esc(cut(pick(db.settings.story, lang), 1500))}</p><p>${esc(OUTREACH[lang])}</p>`;
   if (sec === 'contact') extra = `<p>${esc(pick(db.settings.address, lang))}</p>`;
   return { title: `${label} | ${name}`, desc: DESC[lang], body: wrap(label, DESC[lang], extra) };
 }
+
+const OUTREACH = {
+  ko: '찾아가는 인성교육: 센터 강사가 기업·학교, 다문화 아이들이 모인 곳으로 직접 찾아가 인성교육을 해요.',
+  zh: '上门品格教育：中心讲师走进企业、学校和多文化儿童聚集的地方，开展品格教育。',
+};
 
 /** Fill index.html for one URL. Returns null for paths that are not public pages (they get the plain app). */
 export function renderPage(html: string, db: DB, pathname: string, origin: string, verify: { google?: string; naver?: string }): { html: string; status: number } {

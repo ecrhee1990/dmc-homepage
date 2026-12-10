@@ -20,6 +20,7 @@ export default function About() {
     ['act.family', 'family'],
     ['act.exchange', 'exchange', 'intl-students'],
     ['act.senior', 'senior'],
+    ['act.outreach', ''],
     ['act.counsel', ''],
   ];
   return (
@@ -71,7 +72,9 @@ export default function About() {
                   ))}
                 </ul>
               )}
-              {!cat && <Link className="btn small" to={path('/counsel')}>{t('counsel.go')} →</Link>}
+              {!cat && (k === 'act.outreach'
+                ? <Link className="btn small" to={path('/contact')}>{t('outreach.go')} →</Link>
+                : <Link className="btn small" to={path('/counsel')}>{t('counsel.go')} →</Link>)}
             </article>
           ))}
           <article id="library" className="act-card">
