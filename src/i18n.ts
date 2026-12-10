@@ -407,6 +407,7 @@ const d: Dict = {
   'err.blog_parse_failed': { ko: '글 내용을 읽지 못했어요. 비공개 글이거나 형식이 달라요.', zh: '无法读取文章内容。' },
   'err.blog_not_set': { ko: '블로그 아이디를 확인해 주세요.', zh: '请确认博客ID。' },
   'err.blog_fetch_failed': { ko: '블로그를 가져오지 못했어요. 잠시 뒤 다시 시도해 주세요.', zh: '无法获取博客，请稍后再试。' },
+  'err.name_required': { ko: '이름을 적어 주세요.', zh: '请填写姓名。' },
   'err.bad_date': { ko: '날짜를 확인해 주세요.', zh: '请确认日期。' },
   'err.bad_file': { ko: '사진(JPG·PNG) 또는 PDF 파일만 올릴 수 있어요.', zh: '只能上传图片或PDF文件。' },
   'err.bad_import': { ko: '이전 회계 사이트 자료 파일이 아니에요.', zh: '不是可导入的文件。' },

@@ -5,7 +5,7 @@ import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Empty, useAction, useLoad } from '../components/ui';
 import { fmtDate } from '../i18n';
-import { L10nInput } from './Programs';
+import { CertTools, L10nInput } from './Programs';
 
 export function AdminSettings() {
   const { refreshSite } = useApp();
@@ -77,7 +77,7 @@ export function AdminSettings() {
 
 export function AdminCertificates() {
   const { path } = useApp();
-  const { data } = useLoad<Certificate[]>('adminCertificates');
+  const { data, reload } = useLoad<Certificate[]>('adminCertificates');
   if (!data) return <p>불러오는 중…</p>;
   if (!data.length) return <Empty>발급한 수료증이 없어요. ‘프로그램·출석·수료’에서 수료 처리하면 발급돼요.</Empty>;
   return (
@@ -87,7 +87,7 @@ export function AdminCertificates() {
         {data.map((c) => (
           <tr key={c.id}>
             <td>{c.number}</td><td>{c.participantName}</td><td>{c.programTitle.ko}</td><td>{fmtDate(c.issuedAt)}</td>
-            <td><Link to={path(`/certificate/${c.id}`)}>보기·인쇄</Link></td>
+            <td><CertTools cert={c} id={c.id} onDone={reload} /></td>
           </tr>
         ))}
       </tbody>

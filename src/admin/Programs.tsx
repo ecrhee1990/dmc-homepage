@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Attendance, ClassSession, L10n, Program } from '../../shared/types';
+import type { Attendance, Certificate, ClassSession, L10n, Program } from '../../shared/types';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Empty, useAction, useLoad } from '../components/ui';
@@ -150,12 +150,12 @@ interface RosterApp { id: string; participantName: string; photoOk?: boolean; tr
 
 function Roster({ programId, onBack }: { programId: string; onBack(): void }) {
   const { path } = useApp();
-  const { data, reload } = useLoad<{ program: Program; sessions: ClassSession[]; applications: RosterApp[]; attendance: Attendance[] }>('programRoster', { programId }, [programId]);
+  const { data, reload } = useLoad<{ program: Program; sessions: ClassSession[]; applications: RosterApp[]; attendance: Attendance[]; certificates: Certificate[] }>('programRoster', { programId }, [programId]);
   const [form, setForm] = useState({ date: '', trackId: '', title: '' });
   const [period, setPeriod] = useState('');
   const { run, busy, error } = useAction();
   if (!data) return <p>불러오는 중…</p>;
-  const { program: p, sessions, applications, attendance } = data;
+  const { program: p, sessions, applications, attendance, certificates } = data;
   const isPresent = (s: string, a: string) => attendance.some((x) => x.sessionId === s && x.applicationId === a && x.present);
   const inSession = (s: ClassSession, a: RosterApp) => !s.trackId || a.trackIds.includes(s.trackId);
   const trackName = (id?: string) => p.tracks.find((t) => t.id === id)?.name.ko ?? '';
@@ -219,7 +219,7 @@ function Roster({ programId, onBack }: { programId: string; onBack(): void }) {
               <li key={a.id} className="row between">
                 <span>{a.participantName} {a.status === 'completed' && <b className="badge st-completed">수료</b>}</span>
                 {a.certificateId ? (
-                  <Link className="btn ghost" to={path(`/certificate/${a.certificateId}`)}>수료증 보기·인쇄</Link>
+                  <CertTools cert={certificates.find((c) => c.id === a.certificateId)} id={a.certificateId} onDone={reload} />
                 ) : (
                   <button className="btn ghost" disabled={busy} onClick={() => run(() => call('issueCertificate', { applicationId: a.id, period: period || defaultPeriod })).then(reload)}>수료 처리·발급</button>
                 )}
@@ -229,5 +229,34 @@ function Roster({ programId, onBack }: { programId: string; onBack(): void }) {
         </section>
       )}
     </div>
+  );
+}
+
+/** View, edit or cancel one issued certificate (cancel = undo a completion done by mistake). */
+export function CertTools({ cert, id, onDone }: { cert?: Certificate; id: string; onDone(): void }) {
+  const { path } = useApp();
+  const { run, busy, error } = useAction();
+  const [edit, setEdit] = useState<{ participantName: string; period: string; issuedAt: string } | null>(null);
+  if (edit) {
+    return (
+      <div className="cert-edit">
+        <label className="field"><span className="field-l">수료증에 적힌 이름</span><input value={edit.participantName} onChange={(e) => setEdit({ ...edit, participantName: e.target.value })} /></label>
+        <label className="field"><span className="field-l">교육 기간</span><input value={edit.period} placeholder="예: 2026.12.15 ~ 2027.02.23" onChange={(e) => setEdit({ ...edit, period: e.target.value })} /></label>
+        <label className="field"><span className="field-l">발급일</span><input type="date" value={edit.issuedAt} onChange={(e) => setEdit({ ...edit, issuedAt: e.target.value })} /></label>
+        <Alert kind="error">{error}</Alert>
+        <div className="row">
+          <button className="btn" disabled={busy} onClick={() => run(() => call('updateCertificate', { id, ...edit })).then((r) => { if (r) { setEdit(null); onDone(); } })}>저장</button>
+          <button className="btn ghost" disabled={busy} onClick={() => setEdit(null)}>닫기</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <span className="row wrap">
+      <Link className="btn ghost" to={path(`/certificate/${id}`)}>수료증 보기·인쇄</Link>
+      {cert && <button className="btn ghost" disabled={busy} onClick={() => setEdit({ participantName: cert.participantName, period: cert.period, issuedAt: cert.issuedAt })}>수정</button>}
+      <button className="btn ghost danger" disabled={busy} onClick={() => confirm(`${cert ? `${cert.participantName}님의 ` : ''}수료증 발급을 취소할까요? 수료증이 지워지고 상태가 ‘승인’으로 돌아가요. 회원에게는 취소 알림이 가요.`) && run(() => call('cancelCertificate', { id })).then((r) => r && onDone())}>발급 취소</button>
+      <Alert kind="error">{error}</Alert>
+    </span>
   );
 }

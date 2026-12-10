@@ -718,7 +718,8 @@ export const handlers: Record<string, Handler> = {
         .filter((x) => x.programId === p.id && ['approved', 'completed'].includes(x.status))
         .map((x) => appView(db, x));
       const attendance = db.attendance.filter((x) => sessions.some((s) => s.id === x.sessionId));
-      return { program: p, sessions, applications: apps, attendance };
+      const certificates = db.certificates.filter((x) => apps.some((ap) => ap.id === x.applicationId));
+      return { program: p, sessions, applications: apps, attendance, certificates };
     },
   },
   addSession: {
@@ -765,7 +766,8 @@ export const handlers: Record<string, Handler> = {
       if (!cert) {
         const p = need(db.programs.find((x) => x.id === app.programId));
         const year = new Date(env.now()).getFullYear();
-        const n = db.certificates.filter((x) => x.number.startsWith(`${year}-`)).length + 1;
+        // Next number after the highest of the year (a cancelled certificate leaves no duplicate).
+        const n = Math.max(0, ...db.certificates.filter((x) => x.number.startsWith(`${year}-`)).map((x) => Number(x.number.slice(5)) || 0)) + 1;
         cert = {
           id: env.randomId(), number: `${year}-${String(n).padStart(4, '0')}`, applicationId: app.id, memberId: app.memberId,
           participantName: participantName(db, app), programTitle: p.title, period: str(a.period, 100), issuedAt: iso(env).slice(0, 10),
@@ -779,6 +781,44 @@ export const handlers: Record<string, Handler> = {
       app.status = 'completed';
       app.updatedAt = iso(env);
       return cert;
+    },
+  },
+  updateCertificate: {
+    level: 'staff',
+    write: true,
+    fn: ({ db }, a) => {
+      const cert = need(db.certificates.find((x) => x.id === a.id));
+      if (a.participantName !== undefined) {
+        const n = str(a.participantName, 40);
+        if (!n) throw new AppError('name_required');
+        cert.participantName = n;
+      }
+      if (a.period !== undefined) cert.period = str(a.period, 100);
+      if (a.issuedAt !== undefined) {
+        if (!isDate(a.issuedAt)) throw new AppError('bad_date');
+        cert.issuedAt = a.issuedAt;
+      }
+      return cert;
+    },
+  },
+  // Undo a completion done by mistake: the certificate is removed and the participant is back to 승인.
+  cancelCertificate: {
+    level: 'staff',
+    write: true,
+    fn: (c, a) => {
+      const { db, env } = c;
+      const cert = need(db.certificates.find((x) => x.id === a.id));
+      db.certificates = db.certificates.filter((x) => x.id !== cert.id);
+      const app = db.applications.find((x) => x.id === cert.applicationId);
+      if (app && app.status === 'completed') {
+        app.status = 'approved';
+        app.updatedAt = iso(env);
+      }
+      notify(c, cert.memberId, {
+        ko: `‘${cert.programTitle.ko}’ 수료증은 잘못 발급되어 취소되었어요.`,
+        zh: `“${cert.programTitle.zh}”结业证书因误发已取消。`,
+      });
+      return { ok: true };
     },
   },
   adminCertificates: {
