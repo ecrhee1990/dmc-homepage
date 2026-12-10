@@ -310,6 +310,22 @@ async function applyProgramQrs() {
   }
 }
 queue = queue.then(() => applyProgramQrs().catch((e) => console.warn('wechat qr failed:', e)));
+
+// One-time photo publishing from import/publish-photos.json ({ "key": "...", "ids": [...] }).
+// Done once per key, so a photo staff hide again later stays hidden.
+function publishPhotosOnce() {
+  const file = path.join(ROOT, 'import', 'publish-photos.json');
+  if (!existsSync(file)) return;
+  const { key, ids } = JSON.parse(readFileSync(file, 'utf8')) as { key: string; ids: string[] };
+  const done = (db.settings.appliedImports ??= []);
+  if (!key || done.includes(key)) return;
+  const changed = db.photos.filter((p) => ids.includes(p.id) && !p.public);
+  for (const p of changed) p.public = true;
+  done.push(key);
+  save();
+  console.log('photos published:', changed.map((p) => p.id).join(',') || 'none');
+}
+queue = queue.then(() => publishPhotosOnce());
 if (BLOG_MIN > 0) {
   setTimeout(blogSync, 5_000);
   setInterval(blogSync, BLOG_MIN * 60_000).unref();

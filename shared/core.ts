@@ -206,7 +206,7 @@ function appView(db: DB, a: Application) {
 }
 
 function siteSettings(s: Settings) {
-  const { sealImage: _seal, blogIgnored: _ig, accountingUrl: _au, accountingSheetUrl: _as, ...rest } = s;
+  const { sealImage: _seal, blogIgnored: _ig, accountingUrl: _au, accountingSheetUrl: _as, appliedImports: _ai, ...rest } = s;
   return rest;
 }
 

@@ -180,6 +180,7 @@ export interface Notice {
 }
 
 export interface Settings {
+  appliedImports?: string[]; // server only: one-time import/*.json steps already done
   location: L10n; // confirmed: 경기도 안산시 단원구 원곡동
   address: L10n; // exact address, admin-entered
   phone: string;
