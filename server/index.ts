@@ -135,6 +135,18 @@ const app = express();
 // Behind a hosting proxy (Render, nginx): use the visitor's real IP for sign-in throttling.
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 app.disable('x-powered-by');
+// When SITE_URL is set (own domain), send visitors on any other address (old onrender.com, www.) there.
+// API calls, health checks and Google's verification file stay reachable on the old address.
+const siteHost = (() => { try { return process.env.SITE_URL ? new URL(process.env.SITE_URL).host : ''; } catch { return ''; } })();
+if (siteHost) {
+  app.use((req, res, next) => {
+    const host = req.get('host') || '';
+    if (host === siteHost || !['GET', 'HEAD'].includes(req.method)) return next();
+    if (req.path.startsWith('/api/') || /^\/google[0-9a-f]+\.html$/.test(req.path)) return next();
+    if (host.startsWith('localhost') || host.startsWith('127.0.0.1')) return next();
+    res.redirect(301, process.env.SITE_URL!.replace(/\/$/, '') + req.originalUrl);
+  });
+}
 app.use(express.json({ limit: '20mb' }));
 app.use((_, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
