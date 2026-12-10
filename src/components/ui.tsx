@@ -219,7 +219,7 @@ export function QrBox({ src }: { src?: string | null }) {
   if (!src) return null;
   return (
     <div className="qr-box">
-      <img src={photoSrc(src)} alt={t('qr.title')} width={200} height={200} />
+      <img src={photoSrc(src)} alt={t('qr.title')} />
       <div>
         <b>{t('qr.title')}</b>
         <p>{t('qr.lead')}</p>

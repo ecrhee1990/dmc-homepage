@@ -228,6 +228,7 @@ function cleanProgram(a: any, existing?: Program): Program {
     accessInfo: a.accessInfo?.ko || a.accessInfo?.zh ? l10n(a.accessInfo, 2000) : undefined,
     wechatQr: a.wechatQrRemove ? undefined : existing?.wechatQr,
     wechatQrAt: a.wechatQrRemove ? undefined : existing?.wechatQrAt,
+    wechatQrHash: existing?.wechatQrHash,
     tracks: Array.isArray(a.tracks)
       ? a.tracks.slice(0, 10).map((t: any, i: number) => ({
           id: str(t.id, 40).replace(/[^a-z0-9-]/gi, '') || `t${i + 1}`,
@@ -284,7 +285,7 @@ export const handlers: Record<string, Handler> = {
       emailConfigured: env.emailConfigured,
       settings: siteSettings(db.settings),
       // accessInfo (Zoom number, password) never goes out with public data.
-      programs: db.programs.filter((p) => p.status !== 'hidden').sort((a, b) => a.order - b.order).map(({ accessInfo: _ai, wechatQr: _qr, wechatQrAt: _qa, ...rest }) => rest),
+      programs: db.programs.filter((p) => p.status !== 'hidden').sort((a, b) => a.order - b.order).map(({ accessInfo: _ai, wechatQr: _qr, wechatQrAt: _qa, wechatQrHash: _qh, ...rest }) => rest),
       posts: db.posts.filter((p) => p.published).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       photos: db.photos.filter((p) => p.public).sort((a, b) => a.order - b.order),
     }),

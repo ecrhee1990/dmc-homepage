@@ -66,6 +66,7 @@ export interface Program {
   accessInfo?: L10n; // e.g. Zoom meeting number and password: shown only to people who applied
   wechatQr?: string; // WeChat group QR image: shown only to signed-in members on the apply page and to applicants
   wechatQrAt?: string; // when the QR image was uploaded (WeChat group QR codes expire after 7 days)
+  wechatQrHash?: string; // server only: which import/program-qr file was last applied
   status: ProgramStatus;
   tracks: Track[];
   guardianRequired: boolean; // participants are children; a guardian applies

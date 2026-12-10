@@ -1,7 +1,7 @@
 // API server: keeps member data and admin rights on the server.
 // Without DATA_FILE it runs in preview mode with test data (see README).
 import express from 'express';
-import { randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -267,6 +267,26 @@ async function importBlogPostsOnce() {
   }
 }
 queue = queue.then(() => importBlogPostsOnce());
+
+// WeChat group QR images shipped as import/program-qr/<programId>.png|jpg: applied once per new file.
+async function applyProgramQrs() {
+  const dir = path.join(ROOT, 'import', 'program-qr');
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    const m = /^([a-z0-9-]+)\.(png|jpe?g)$/i.exec(name);
+    const p = m && db.programs.find((x) => x.id === m[1]);
+    if (!p) continue;
+    const buf = readFileSync(path.join(dir, name));
+    const hash = createHash('sha256').update(buf).digest('hex').slice(0, 16);
+    if (p.wechatQrHash === hash) continue;
+    p.wechatQr = await env.saveUpload(`data:image/${m![2].toLowerCase() === 'png' ? 'png' : 'jpeg'};base64,${buf.toString('base64')}`);
+    p.wechatQrAt = new Date().toISOString();
+    p.wechatQrHash = hash;
+    save();
+    console.log('wechat qr applied:', p.id);
+  }
+}
+queue = queue.then(() => applyProgramQrs().catch((e) => console.warn('wechat qr failed:', e)));
 if (BLOG_MIN > 0) {
   setTimeout(blogSync, 5_000);
   setInterval(blogSync, BLOG_MIN * 60_000).unref();
