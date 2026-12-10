@@ -1,6 +1,6 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from '../App';
-import { Empty, PhotoFigure } from '../components/ui';
+import { Empty, PhotoFigure, photoSrc } from '../components/ui';
 import { fmtDate, pick } from '../i18n';
 
 export function PostList({ kind }: { kind: 'news' | 'life' }) {
@@ -26,15 +26,20 @@ export function PostList({ kind }: { kind: 'news' | 'life' }) {
       )}
       {posts.length === 0 ? <Empty>{t('news.empty')}</Empty> : (
         <ul className="postlist">
-          {posts.map((p) => (
-            <li key={p.id}>
+          {posts.map((p) => {
+            const firstId = p.body.ko.match(PHOTO_SPLIT)?.[1] ?? p.photoIds[0];
+            const thumb = site!.photos.find((ph) => ph.id === firstId && ph.src);
+            return (
+            <li key={p.id} className={thumb ? 'has-thumb' : ''}>
               <Link to={path(`/${kind}/${p.id}`)}>
+                {thumb && <img className="thumb" src={photoSrc(thumb.src!)} alt="" loading="lazy" />}
                 <b>{pick(p.title, lang)}</b>
                 <span className="excerpt">{stripMarks(pick(p.body, lang)).slice(0, 80)}</span>
                 <time>{fmtDate(p.createdAt)}</time>
               </Link>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>
@@ -42,8 +47,8 @@ export function PostList({ kind }: { kind: 'news' | 'life' }) {
 }
 
 // [[photo:ID]] lines mark where a picture copied from a blog post stood.
-const PHOTO_MARK = /\[\[photo:([a-z0-9]+)\]\]/g;
-const PHOTO_SPLIT = /\[\[photo:([a-z0-9]+)\]\]/;
+const PHOTO_MARK = /\[\[photo:([a-z0-9-]+)\]\]/g;
+const PHOTO_SPLIT = /\[\[photo:([a-z0-9-]+)\]\]/;
 export const stripMarks = (s: string) => s.replace(PHOTO_MARK, ' ').replace(/\s+/g, ' ');
 
 export function PostView({ kind }: { kind: 'news' | 'life' }) {

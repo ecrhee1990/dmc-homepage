@@ -220,8 +220,8 @@ function blogSync() {
     try {
       const { result, write } = await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'syncBlog', {});
       if (write) save();
-      const r = result as { added: number };
-      if (r.added) console.log(`blog: ${r.added} new post(s)`);
+      const r = result as { added: number; copied?: number };
+      if (r.added || r.copied) console.log(`blog: ${r.added} new post(s), ${r.copied ?? 0} copied in full`);
     } catch (e) {
       console.warn('blog sync skipped:', e instanceof AppError ? e.code : e);
     }

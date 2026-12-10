@@ -8,6 +8,7 @@ const PAGE: Record<string, L10n> = {
   programs: { ko: '프로그램', zh: '项目课程' },
   news: { ko: '센터 소식', zh: '中心新闻' },
   life: { ko: '생활정보', zh: '生活信息' },
+  gallery: { ko: '갤러리', zh: '活动相册' },
   contact: { ko: '오시는 길·문의', zh: '交通·咨询' },
   counsel: { ko: '한국 생활 상담', zh: '韩国生活咨询' },
 };
@@ -22,7 +23,7 @@ const KEYWORDS: L10n = {
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const pick = (v: L10n | undefined, lang: Lang) => (v ? v[lang] || v.ko : '');
-const cut = (s: string, n: number) => { const t = s.replace(/\[\[photo:[a-z0-9]+\]\]/g, ' ').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const cut = (s: string, n: number) => { const t = s.replace(/\[\[photo:[a-z0-9-]+\]\]/g, ' ').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 interface PageInfo { title: string; desc: string; body: string; image?: string; noindex?: boolean }
 

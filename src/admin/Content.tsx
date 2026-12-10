@@ -5,6 +5,7 @@ import { call, IS_ARTIFACT } from '../api';
 import { Alert, Empty, PhotoFigure, useAction, useLoad } from '../components/ui';
 import { fmtDate } from '../i18n';
 import { L10nInput } from './Programs';
+import { BlockEditor, fromBlocks, toBlocks, type Block } from './PostEditor';
 
 const TYPE: Record<string, string> = { notice: '공지사항', review: '활동 후기', life: '생활정보' };
 const TYPE_ALL: Record<string, string> = { ...TYPE, blog: '블로그' };
@@ -13,8 +14,12 @@ const blank = (): L10n => ({ ko: '', zh: '' });
 export function AdminPosts() {
   const { refreshSite } = useApp();
   const { data, reload } = useLoad<Post[]>('adminPosts');
-  const photos = useLoad<Photo[]>('adminPhotos').data ?? [];
+  const loaded = useLoad<Photo[]>('adminPhotos').data ?? [];
+  const [extra, setExtra] = useState<Photo[]>([]);
+  const photos = [...loaded, ...extra.filter((p) => !loaded.some((x) => x.id === p.id))];
   const [edit, setEdit] = useState<Partial<Post> | null>(null);
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const open = (p: Partial<Post>) => { setBlocks(toBlocks(p)); setEdit(p); };
   const { run, busy, error } = useAction();
   const done = () => { setEdit(null); reload(); refreshSite(); };
   if (edit)
@@ -22,7 +27,7 @@ export function AdminPosts() {
       <div className="editor">
         <button className="linklike" onClick={() => setEdit(null)}>← 목록</button>
         {edit.type === 'blog' ? (
-          <Alert kind="info">네이버 블로그에서 가져온 글이에요. 제목·요약을 고치거나 중국어 번역을 넣을 수 있어요. 블로그 원문은 바뀌지 않아요. 삭제하면 다음에 다시 가져오지 않아요.</Alert>
+          <Alert kind="info">네이버 블로그에서 가져온 글이에요. 제목·본문을 고치거나 중국어 번역을 넣을 수 있어요. 블로그 원문은 바뀌지 않아요. 삭제하면 다음에 다시 가져오지 않아요.</Alert>
         ) : (
         <label className="field"><span className="field-l">게시판</span>
           <select value={edit.type ?? 'notice'} onChange={(e) => setEdit({ ...edit, type: e.target.value as Post['type'] })}>
@@ -31,22 +36,11 @@ export function AdminPosts() {
         </label>
         )}
         <L10nInput label="제목" value={edit.title ?? blank()} onChange={(v) => setEdit({ ...edit, title: v })} />
-        <L10nInput label="본문" value={edit.body ?? blank()} onChange={(v) => setEdit({ ...edit, body: v })} area />
-        <p className="muted small">중국어를 비워 두면 중국어 화면에는 한국어 원문과 ‘번역 준비 중’ 안내가 보여요.{edit.body?.ko?.includes('[[photo:') ? ' 본문의 [[photo:…]] 줄은 블로그에서 가져온 사진이 들어가는 자리예요. 중국어 본문에도 같은 줄을 넣으면 중국어 화면에서도 그 자리에 사진이 보여요.' : ''}</p>
-        <fieldset className="tags">
-          <legend>함께 보일 사진</legend>
-          {photos.filter((p) => p.src && (!p.categories.includes('blog') || edit.photoIds?.includes(p.id))).map((p) => (
-            <label key={p.id} className={`chip-check ${edit.photoIds?.includes(p.id) ? 'on' : ''}`}>
-              <input type="checkbox" checked={!!edit.photoIds?.includes(p.id)} onChange={() => setEdit({ ...edit, photoIds: edit.photoIds?.includes(p.id) ? edit.photoIds.filter((x) => x !== p.id) : [...(edit.photoIds ?? []), p.id] })} />
-              {p.caption.ko || '(설명 없음)'}
-            </label>
-          ))}
-          {!photos.some((p) => p.src) && <span className="muted small">올린 사진이 없어요.</span>}
-        </fieldset>
+        <BlockEditor blocks={blocks} onChange={setBlocks} photos={photos} onUploaded={(p) => setExtra((x) => [...x, p])} />
         <label className="check"><input type="checkbox" checked={!!edit.published} onChange={(e) => setEdit({ ...edit, published: e.target.checked })} /><span>공개</span></label>
         <Alert kind="error">{error}</Alert>
         <div className="row">
-          <button className="btn" disabled={busy} onClick={() => run(() => call('savePost', edit)).then((r) => r && done())}>저장</button>
+          <button className="btn" disabled={busy} onClick={() => run(() => call('savePost', { ...edit, ...fromBlocks(blocks) })).then((r) => r && done())}>저장</button>
           {edit.id && <button className="btn ghost danger" disabled={busy} onClick={() => run(() => call('deletePost', { id: edit.id })).then(done)}>삭제</button>}
         </div>
       </div>
@@ -55,7 +49,7 @@ export function AdminPosts() {
     <div>
       <div className="row between">
         <p className="muted">공지사항·활동 후기는 ‘센터 소식’, 생활정보는 ‘생활정보’ 메뉴에 보여요.</p>
-        <button className="btn" onClick={() => setEdit({ type: 'notice', title: blank(), body: blank(), photoIds: [], published: true })}>새 글</button>
+        <button className="btn" onClick={() => open({ type: 'notice', title: blank(), body: blank(), photoIds: [], published: true })}>새 글</button>
       </div>
       <BlogSync onDone={() => { reload(); refreshSite(); }} />
       {!data ? <p>불러오는 중…</p> : data.length === 0 ? <Empty>글이 없어요.</Empty> : (
@@ -63,7 +57,7 @@ export function AdminPosts() {
           {data.map((p) => (
             <li key={p.id} className="admin-item row between">
               <span><small className="badge">{TYPE_ALL[p.type]}</small> <b>{p.title.ko || p.title.zh}</b> {!p.published && <small className="muted">비공개</small>} {!p.title.zh && <small className="muted">중국어 없음</small>}<br /><small className="muted">{fmtDate(p.createdAt)}</small></span>
-              <button className="btn ghost" onClick={() => setEdit(p)}>편집</button>
+              <button className="btn ghost" onClick={() => open(p)}>편집</button>
             </li>
           ))}
         </ul>
@@ -81,7 +75,7 @@ function BlogSync({ onDone }: { onDone(): void }) {
   return (
     <div className="panel blog-sync">
       <p><b>네이버 블로그 연동</b> · blog.naver.com/{s.blogId}</p>
-      <p className="muted small">새 글은 서버가 30분마다 자동으로 가져와 ‘센터 소식 › 블로그 소식’에 올려요. 제목·요약·링크만 가져오고, 사진은 가져오지 않아요. 홈페이지에 쓸 사진은 동의를 확인한 뒤 ‘사진’ 메뉴에서 따로 올려 주세요.{s.blogSyncedAt ? ` 마지막 확인: ${fmtDate(s.blogSyncedAt)}` : ''}</p>
+      <p className="muted small">새 글은 서버가 30분마다 자동으로 가져와 ‘센터 소식 › 블로그 소식’에 올려요. 새 글은 본문과 사진까지 블로그에 보이는 순서 그대로 복사해요 (한 번에 5개씩).{s.blogSyncedAt ? ` 마지막 확인: ${fmtDate(s.blogSyncedAt)}` : ''}</p>
       <button className="btn ghost" disabled={busy} onClick={() => run(() => call<{ added: number; seen: number }>('syncBlog')).then((r) => { if (r) { setMsg(`블로그 글 ${r.seen}개 확인, 새 글 ${r.added}개를 가져왔어요.`); onDone(); } })}>지금 가져오기</button>
       <Alert kind="ok">{msg}</Alert>
       <Alert kind="error">{error}</Alert>

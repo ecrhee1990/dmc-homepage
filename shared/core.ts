@@ -1107,13 +1107,24 @@ export const handlers: Record<string, Handler> = {
   syncBlog: {
     level: 'staff',
     write: true,
-    fn: async ({ db, env }) => {
+    fn: async (c) => {
+      const { db, env } = c;
       if (!env.fetchText) throw new AppError('blog_preview');
       const id = db.settings.blogId ?? '';
       if (!isBlogId(id)) throw new AppError('blog_not_set');
       let xml: string;
       try { xml = await env.fetchText(blogFeedUrl(id)); } catch { throw new AppError('blog_fetch_failed', 502); }
-      return mergeBlogItems(db, parseNaverRss(xml, id), env);
+      const r = mergeBlogItems(db, parseNaverRss(xml, id), env);
+      // Then copy whole posts (text and pictures, as on Naver) for blog links not copied yet: a few per run.
+      let copied = 0;
+      if (env.fetchImage) {
+        const todo = db.posts.filter((p) => p.type === 'blog' && p.externalId && p.externalUrl && !p.copiedAt).sort((x, y) => y.createdAt.localeCompare(x.createdAt)).slice(0, 5);
+        for (const p of todo) {
+          try { await handlers.importBlogPost.fn(c, { url: p.externalUrl, type: 'blog' }); copied += 1; }
+          catch (e) { p.copiedAt = iso(env); console.warn('blog copy failed', p.externalId, e instanceof AppError ? e.code : e); }
+        }
+      }
+      return { ...r, copied };
     },
   },
   // Copy one post of the center's own Naver blog (text + pictures) into a homepage post (Noah 2026-12-10).
@@ -1125,7 +1136,7 @@ export const handlers: Record<string, Handler> = {
       const ref = parseBlogUrl(str(a?.url, 500));
       if (!ref) throw new AppError('blog_bad_url');
       if (ref.blogId.toLowerCase() !== (db.settings.blogId ?? '').toLowerCase()) throw new AppError('blog_not_own');
-      const type: PostType = (['life', 'notice', 'review'] as const).includes(a?.type) ? a.type : 'life';
+      const type: PostType = (['life', 'notice', 'review', 'blog'] as const).includes(a?.type) ? a.type : 'life';
       let html: string;
       try { html = await env.fetchText(blogPostViewUrl(ref.blogId, ref.logNo)); } catch { throw new AppError('blog_fetch_failed', 502); }
       const parsed = parseBlogPostHtml(html);
@@ -1152,7 +1163,7 @@ export const handlers: Record<string, Handler> = {
         const old = new Set(existing.photoIds);
         db.photos = db.photos.filter((ph) => !(old.has(ph.id) && (ph.categories.includes('blog') || (!ph.categories.length && ph.caption.ko === existing.title.ko))));
       }
-      const data = { type, title: { ko: parsed.title, zh: '' }, body: { ko: text, zh: '' }, photoIds, published: true, updatedAt: t, externalUrl: link, externalId: ref.logNo };
+      const data = { type, title: { ko: parsed.title, zh: existing?.title.zh ?? '' }, body: { ko: text, zh: '' }, photoIds, published: existing?.published ?? true, updatedAt: t, externalUrl: link, externalId: ref.logNo, copiedAt: t };
       let id: string;
       if (existing) { Object.assign(existing, data); id = existing.id; }
       else { id = env.randomId(); db.posts.push({ id, createdAt: t, ...data }); }

@@ -10,6 +10,7 @@ import ProgramDetail from './pages/ProgramDetail';
 import Apply from './pages/Apply';
 import { PostList, PostView } from './pages/Posts';
 import Contact from './pages/Contact';
+import Gallery from './pages/Gallery';
 import Counsel from './pages/Counsel';
 import { Login, Signup, FindAccount } from './pages/Auth';
 import MyPage from './pages/MyPage';
@@ -60,7 +61,7 @@ function Shell({ site, me, meLoaded, setMe, refreshSite }: Omit<AppState, 'lang'
   useEffect(() => {
     // Tab title per page (the server sets the same for search engines).
     const sec = loc.pathname.split('/')[2] ?? '';
-    const key = ['about', 'programs', 'news', 'life', 'contact'].includes(sec) ? `nav.${sec}` : sec === 'counsel' ? 'counsel.title' : '';
+    const key = ['about', 'programs', 'news', 'life', 'gallery', 'contact'].includes(sec) ? `nav.${sec}` : sec === 'counsel' ? 'counsel.title' : '';
     const name = lang === 'zh' ? '多文化幸福中心' : '다문화행복센터';
     document.title = key ? `${t(lang, key)} | ${name}` : `${name} · ${lang === 'zh' ? '다문화행복센터' : '多文化幸福中心'}`;
   }, [loc.pathname, lang]);
@@ -78,6 +79,7 @@ function Shell({ site, me, meLoaded, setMe, refreshSite }: Omit<AppState, 'lang'
           <Route path="news/:id" element={<PostView kind="news" />} />
           <Route path="life" element={<PostList kind="life" />} />
           <Route path="life/:id" element={<PostView kind="life" />} />
+          <Route path="gallery" element={<Gallery />} />
           <Route path="contact" element={<Contact />} />
           <Route path="counsel" element={<Counsel />} />
           <Route path="login" element={<Login />} />
@@ -108,6 +110,7 @@ const NAV = [
   ['/programs', 'nav.programs'],
   ['/news', 'nav.news'],
   ['/life', 'nav.life'],
+  ['/gallery', 'nav.gallery'],
   ['/contact', 'nav.contact'],
 ] as const;
 
@@ -118,6 +121,7 @@ export function NavIcon({ name }: { name: string }) {
     case '/programs': return <svg {...common}><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" /><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" /><path d="M8 8h8M8 11.5h6" /></svg>;
     case '/news': return <svg {...common}><path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1z" /><path d="M16 9a4 4 0 0 1 0 6" /><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11" /></svg>;
     case '/life': return <svg {...common}><path d="M9 18h6" /><path d="M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></svg>;
+    case '/gallery': return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.8" /><path d="M21 16l-5-5-8 8" /></svg>;
     case 'language': return <svg {...common}><path d="M4 5h11v9H9l-4 3v-3H4z" /><path d="M15 9h5v8h-1v3l-3.5-3H11v-3" /></svg>;
     case 'family': return <svg {...common}><circle cx="8" cy="7" r="3" /><circle cx="17" cy="9" r="2.3" /><path d="M2.5 20a5.5 5.5 0 0 1 11 0" /><path d="M13.5 20a4 4 0 0 1 8 0" /></svg>;
     case 'exchange': return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z" /></svg>;
