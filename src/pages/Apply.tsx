@@ -5,7 +5,7 @@ import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Consent, Field, QrBox, useAction } from '../components/ui';
 import { pick } from '../i18n';
-import { RegionFields } from '../components/RegionFields';
+import { RegionFields, regionValue } from '../components/RegionFields';
 
 export default function Apply() {
   const { id } = useParams();
@@ -19,8 +19,8 @@ export default function Apply() {
   const [childId, setChildId] = useState('new');
   const [child, setChild] = useState({ name: '', birthYear: '', relation: '' });
   const [memo, setMemo] = useState('');
-  const [region, setRegion] = useState({ code: '', detail: '' });
-  useEffect(() => { if (me?.region && !region.code) setRegion({ code: me.region.code, detail: me.region.detail ?? '' }); }, [me]);
+  const [region, setRegion] = useState(regionValue());
+  useEffect(() => { if (me?.region && !region.code) setRegion(regionValue(me.region)); }, [me]);
   const [cPrivacy, setCPrivacy] = useState(false);
   const [cPhoto, setCPhoto] = useState(false);
   const [cGuardian, setCGuardian] = useState(false);

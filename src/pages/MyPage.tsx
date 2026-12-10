@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import type { Certificate, Child, L10n, Notice, PublicMember } from '../../shared/types';
-import { RegionFields } from '../components/RegionFields';
+import { RegionFields, regionValue } from '../components/RegionFields';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, AppStatusBadge, CodeBox, Empty, Field, QrBox, useAction, useLoad } from '../components/ui';
@@ -124,7 +124,7 @@ function Profile({ member, childList, onChange }: { member: PublicMember; childL
   const { t, site } = useApp();
   const live = site?.mode !== 'preview';
   const [f, setF] = useState({ nameZh: member.nameZh ?? '', email: member.email ?? '', wechatId: member.wechatId ?? '', koreanLevel: member.koreanLevel ?? '', lang: member.preferredLang, consentPhoto: member.consents.photo });
-  const [region, setRegion] = useState({ code: member.region?.code ?? '', detail: member.region?.detail ?? '' });
+  const [region, setRegion] = useState(regionValue(member.region));
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   const [ok, setOk] = useState('');
   const { run, busy, error } = useAction();

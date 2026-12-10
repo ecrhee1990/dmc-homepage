@@ -1,7 +1,7 @@
 // Business rules for the whole site. The server runs these with the signed-in member taken from an
 // HTTP-only session cookie, so permissions are enforced server-side. The browser preview runs the
 // same code against test data in localStorage.
-import { REGIONS, REGION_WRITE_IN } from './regions';
+import { CITIES, REGIONS, REGION_WRITE_IN } from './regions';
 import type {
   ProgramStatus,
   Region,
@@ -216,9 +216,16 @@ function siteSettings(s: Settings) {
 function cleanRegion(v: any): Region {
   const code = str(v?.code, 20);
   if (!REGIONS.some((r) => r.code === code)) throw new AppError('region_required');
-  const region: Region = { code, detail: str(v?.detail, 60) || undefined };
-  if (REGION_WRITE_IN.includes(code) && !region.detail) throw new AppError('region_detail_required');
-  return region;
+  if (REGION_WRITE_IN.includes(code)) {
+    const detail = str(v?.detail, 60);
+    if (!detail) throw new AppError('region_detail_required');
+    return { code, detail };
+  }
+  const cities = CITIES[code];
+  if (!cities) return { code };
+  const city = str(v?.city, 20);
+  if (!cities.some((c) => c[0] === city)) throw new AppError('region_city_required');
+  return { code, city };
 }
 
 const koreaDate = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);

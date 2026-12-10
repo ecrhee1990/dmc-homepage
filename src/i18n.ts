@@ -419,6 +419,8 @@ const d: Dict = {
   'err.blog_fetch_failed': { ko: '블로그를 가져오지 못했어요. 잠시 뒤 다시 시도해 주세요.', zh: '无法获取博客，请稍后再试。' },
   'err.name_required': { ko: '이름을 적어 주세요.', zh: '请填写姓名。' },
   'err.region_required': { ko: '사는 지역을 골라 주세요.', zh: '请选择居住地区。' },
+  'err.region_city_required': { ko: '시·군을 골라 주세요.', zh: '请选择市·郡。' },
+  'apply.regionCity': { ko: '시·군', zh: '市·郡' },
   'err.region_detail_required': { ko: '사는 곳을 직접 적어 주세요.', zh: '请填写居住地。' },
   'apply.region': { ko: '사는 지역', zh: '居住地区' },
   'apply.regionPick': { ko: '골라 주세요', zh: '请选择' },

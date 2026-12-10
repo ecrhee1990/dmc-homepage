@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { PublicMember } from '../../shared/types';
-import { RegionFields } from '../components/RegionFields';
+import { RegionFields, regionValue } from '../components/RegionFields';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Consent, Field, useAction } from '../components/ui';
@@ -60,7 +60,7 @@ export function Signup() {
   const nav = useNavigate();
   const { returnTo, fallback } = useReturnTo();
   const [f, setF] = useState({ username: '', password: '', password2: '', name: '', nameZh: '', phone: '', email: '', wechatId: '', koreanLevel: '', lang });
-  const [region, setRegion] = useState({ code: '', detail: '' });
+  const [region, setRegion] = useState(regionValue());
   const [code, setCode] = useState('');
   const [codeInfo, setCodeInfo] = useState<{ sent: boolean; previewCode?: string } | null>(null);
   const [avail, setAvail] = useState<boolean | null>(null);

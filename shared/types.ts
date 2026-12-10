@@ -2,7 +2,7 @@
 
 export type Lang = 'ko' | 'zh';
 export type L10n = { ko: string; zh: string };
-export type Region = { code: string; detail?: string }; // see shared/regions.ts
+export type Region = { code: string; city?: string; detail?: string }; // city: 시·군 (Korean name) for a 도 // see shared/regions.ts
 export type Role = 'member' | 'staff' | 'super';
 /** none: not verified. preview: test-mode check only (no real SMS/email was sent). real: verified through a configured provider. */
 export type VerifyState = 'none' | 'preview' | 'real';
