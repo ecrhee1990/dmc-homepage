@@ -8,6 +8,7 @@ import { call } from '../api';
 import { Alert, AppStatusBadge, Empty, useAction, useLoad } from '../components/ui';
 import { fmtDate } from '../i18n';
 import { phoneFmt } from './Admin';
+import { downloadCsv } from './csv';
 
 export const TAGS: Record<string, string> = {
   korean_student: '한국어 수강생', parent: '학부모', volunteer: '자원봉사자', senior: '어르신',
@@ -19,22 +20,13 @@ const VS: Record<string, string> = { none: '미인증', preview: '미리보기 �
 type Row = PublicMember & { applications: number };
 
 const LVL: Record<string, string> = { none: '처음', beginner: '초급', intermediate: '중급', advanced: '고급' };
-const cell = (v: unknown) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-
-/** 회원 명부: the list as filtered on screen, as a CSV that Excel opens (UTF-8 with BOM). */
+/** 회원 명부: the list as filtered on screen. */
 function downloadRoster(rows: Row[]) {
   const head = ['이름', '중국어 이름', '아이디', '휴대전화', '이메일', '위챗 ID', '사는 지역', '한국어 수준', '분류', '권한', '문자 수신 동의', '사진 게시 동의', '신청 수', '가입일'];
-  const lines = rows.map((m) => [
+  downloadCsv('회원명부', [head, ...rows.map((m) => [
     m.name, m.nameZh, m.username, phoneFmt(m.phone), m.email, m.wechatId, regionText(m.region), m.koreanLevel ? LVL[m.koreanLevel] : '',
     m.tags.map((t) => TAGS[t] ?? t).join(' '), ROLE[m.role], m.consents.sms ? '동의' : '', m.consents.photo ? '동의' : '', m.applications, fmtDate(m.createdAt),
-  ]);
-  const csv = '\ufeff' + [head, ...lines].map((r) => r.map(cell).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `회원명부_${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  ])]);
 }
 
 export default function AdminMembers() {

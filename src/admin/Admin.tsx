@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { Navigate, NavLink, Route, Routes, useSearchParams } from 'react-router-dom';
 import type { Inquiry, L10n, Program } from '../../shared/types';
 import { REGION_FILTERS, regionText } from '../../shared/regions';
+import { downloadCsv } from './csv';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, AppStatusBadge, Empty, useAction, useLoad } from '../components/ui';
 import { fmtDate } from '../i18n';
-import AdminPrograms from './Programs';
+import AdminPrograms, { AdminAttendance } from './Programs';
 import AdminMembers from './Members';
 import AdminVolunteers from './Volunteers';
 import AdminReport from './Report';
@@ -17,7 +18,8 @@ import AdminSms from './Sms';
 
 const TABS: [string, string, boolean?][] = [
   ['', '신청 관리'],
-  ['programs', '프로그램·출석·수료'],
+  ['programs', '프로그램'],
+  ['attendance', '출석·수료'],
   ['members', '회원'],
   ['volunteers', '자원봉사'],
   ['report', '사업실적 보고서'],
@@ -50,6 +52,7 @@ export default function Admin() {
       <Routes>
         <Route index element={<Applications />} />
         <Route path="programs" element={<AdminPrograms />} />
+        <Route path="attendance" element={<AdminAttendance />} />
         <Route path="members" element={<AdminMembers />} />
         <Route path="volunteers" element={<AdminVolunteers />} />
         <Route path="report" element={<AdminReport />} />
@@ -72,7 +75,8 @@ interface AdminApp {
   consents: { photo: boolean; guardianAt?: string };
   photoOk?: boolean;
   region?: { code: string; detail?: string };
-  member: { id: string; name: string; username: string; phone: string; wechatId?: string; koreanLevel?: string } | null;
+  trackIds: string[];
+  member: { id: string; name: string; nameZh?: string; username: string; phone: string; email?: string; wechatId?: string; koreanLevel?: string } | null;
 }
 
 const STATUSES = ['pending', 'approved', 'waitlist', 'rejected', 'cancelled', 'completed'];
@@ -83,9 +87,20 @@ export const phoneFmt = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$
 
 function Applications() {
   const { site } = useApp();
-  const [filter, setFilter] = useState({ programId: '', status: 'pending', q: '', region: '' });
-  const { data, reload } = useLoad<AdminApp[]>('adminApplications', filter, [filter.programId, filter.status, filter.q, filter.region]);
+  const [sp] = useSearchParams();
+  const [filter, setFilter] = useState({ programId: sp.get('program') ?? '', trackId: '', status: sp.get('program') ? '' : 'pending', q: '', region: '' });
+  const { data, reload } = useLoad<AdminApp[]>('adminApplications', filter, [filter.programId, filter.trackId, filter.status, filter.q, filter.region]);
   const programs = useLoad<Program[]>('adminPrograms').data ?? site!.programs;
+  const prog = programs.find((p) => p.id === filter.programId);
+  const download = () => {
+    const head = ['프로그램', '반', '참여자', '신청인', '중국어 이름', '아이디', '휴대전화', '이메일', '위챗 ID', '사는 지역', '한국어 수준', '상태', '신청일', '사진 게시', '남긴 말'];
+    const name = ['신청자', prog?.title.ko, prog?.tracks.find((t) => t.id === filter.trackId)?.name.ko, filter.status && ST_KO[filter.status]].filter(Boolean).join('_').replace(/[\\/:*?"<>|\s]+/g, '');
+    downloadCsv(name, [head, ...(data ?? []).map((a) => [
+      a.programTitle.ko, a.trackNames.map((n) => n.ko).join(', '), a.participantName, a.member?.name, a.member?.nameZh, a.member?.username,
+      a.member ? phoneFmt(a.member.phone) : '', a.member?.email, a.member?.wechatId, regionText(a.region), a.member?.koreanLevel ? LVL[a.member.koreanLevel] : '',
+      ST_KO[a.status] ?? a.status, fmtDate(a.createdAt), a.photoOk ? '동의' : '비동의', a.memo,
+    ])]);
+  };
   const { run, busy, error } = useAction();
   const [notes, setNotes] = useState<Record<string, string>>({});
   const setStatus = async (id: string, status: string) => {
@@ -94,10 +109,16 @@ function Applications() {
   return (
     <div>
       <div className="filters">
-        <select value={filter.programId} onChange={(e) => setFilter({ ...filter, programId: e.target.value })} aria-label="프로그램">
+        <select value={filter.programId} onChange={(e) => setFilter({ ...filter, programId: e.target.value, trackId: '' })} aria-label="프로그램">
           <option value="">모든 프로그램</option>
           {programs.map((p) => <option key={p.id} value={p.id}>{p.title.ko}</option>)}
         </select>
+        {prog && prog.tracks.length > 0 && (
+          <select value={filter.trackId} onChange={(e) => setFilter({ ...filter, trackId: e.target.value })} aria-label="반">
+            <option value="">모든 반</option>
+            {prog.tracks.map((t) => <option key={t.id} value={t.id}>{t.name.ko}</option>)}
+          </select>
+        )}
         <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })} aria-label="상태">
           <option value="">모든 상태</option>
           {STATUSES.map((s) => <option key={s} value={s}>{ST_KO[s]}</option>)}
@@ -108,6 +129,12 @@ function Applications() {
         <input type="search" placeholder="이름·아이디·전화 검색" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} />
       </div>
       <Alert kind="error">{error}</Alert>
+      {data && data.length > 0 && (
+        <div className="row between">
+          <p><b>{data.length}건</b> <span className="muted small">지금 고른 조건의 신청</span></p>
+          <button className="btn ghost" onClick={download}>이 명단 내려받기 (엑셀)</button>
+        </div>
+      )}
       {!data ? <p>불러오는 중…</p> : data.length === 0 ? <Empty>해당하는 신청이 없어요.</Empty> : (
         <ul className="admin-list">
           {data.map((a) => (

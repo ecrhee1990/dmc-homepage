@@ -580,3 +580,4 @@ div.narrow { max-width: 760px; }
 .sms-preview pre { white-space: pre-wrap; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px; max-width: 360px; font: inherit; }
 .sms .choices small { color: var(--muted); }
 .region-out { color: #b42318; font-weight: 600; }
+.counts { margin: 2px 0; }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { Attendance, Certificate, ClassSession, L10n, Program } from '../../shared/types';
 import { useApp } from '../App';
 import { call } from '../api';
@@ -14,18 +14,37 @@ const shownAs = (p: Program) => {
   if (p.status === 'recruiting' && p.recruitEnd && today > p.recruitEnd) return '모집 마감';
   return '';
 };
+type AdminProgram = Program & { counts: { pending: number; approved: number; waitlist: number; completed: number; live: number; tracks: Record<string, number> } };
+
+/** 출석·수료: its own tab. Pick a program, then sessions, attendance and certificates. */
+export function AdminAttendance() {
+  const [sp, setSp] = useSearchParams();
+  const programId = sp.get('program') ?? '';
+  const { data } = useLoad<AdminProgram[]>('adminPrograms');
+  const list = (data ?? []).filter((p) => p.status !== 'hidden' || p.counts.approved || p.counts.completed);
+  return (
+    <div>
+      <div className="filters">
+        <select value={programId} onChange={(e) => setSp(e.target.value ? { program: e.target.value } : {})} aria-label="프로그램">
+          <option value="">프로그램 고르기</option>
+          {list.map((p) => <option key={p.id} value={p.id}>{p.title.ko} (승인 {p.counts.approved}명)</option>)}
+        </select>
+      </div>
+      {programId ? <Roster key={programId} programId={programId} /> : <Empty>프로그램을 고르면 회차, 출석, 수료를 관리할 수 있어요. 승인된 신청자만 나와요.</Empty>}
+    </div>
+  );
+}
+
 const PS: Record<string, string> = { recruiting: '모집 중', ongoing: '진행 중 (신청은 센터 문의)', intro: '소개만 (일정 준비 중)', closed: '모집 마감', hidden: '비공개' };
 const CAT: Record<string, string> = { korean: '한국어교육', family: '어린이·가족', senior: '어르신', exchange: '유학생·문화교류' };
 
 export default function AdminPrograms() {
-  const { refreshSite } = useApp();
-  const { data, reload } = useLoad<Program[]>('adminPrograms');
+  const { refreshSite, path } = useApp();
+  const { data, reload } = useLoad<AdminProgram[]>('adminPrograms');
   const [edit, setEdit] = useState<Program | 'new' | null>(null);
-  const [roster, setRoster] = useState<string | null>(null);
   const { run, error } = useAction();
   if (!data) return <p>불러오는 중…</p>;
   if (edit) return <ProgramEditor program={edit === 'new' ? null : edit} onDone={() => { setEdit(null); reload(); refreshSite(); }} />;
-  if (roster) return <Roster programId={roster} onBack={() => setRoster(null)} />;
   return (
     <div>
       <div className="row between">
@@ -42,10 +61,15 @@ export default function AdminPrograms() {
                 {Object.entries(PS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </div>
+            <p className="counts">
+              신청 <b>{p.counts.live}</b>명 <span className="muted small">(접수 {p.counts.pending} · 승인 {p.counts.approved}{p.counts.waitlist ? ` · 대기 ${p.counts.waitlist}` : ''}{p.counts.completed ? ` · 수료 ${p.counts.completed}` : ''})</span>
+              {p.tracks.length > 0 && <span className="muted small"> · {p.tracks.map((t) => `${t.name.ko} ${p.counts.tracks[t.id] ?? 0}`).join(' · ')}</span>}
+            </p>
             <p className="muted small">운영 {p.runStart || p.runEnd ? `${p.runStart ?? ''} ~ ${p.runEnd ?? ''}` : p.runAlways ? '상시' : '미정'} · 모집 {p.recruitStart || p.recruitEnd ? `${p.recruitStart ?? ''} ~ ${p.recruitEnd ?? ''}` : p.recruitAlways ? '상시' : '미정'}{shownAs(p) && <b> · 지금 방문자에게는 ‘{shownAs(p)}’로 보여요</b>}</p>
             <div className="row">
               <button className="btn ghost" onClick={() => setEdit(p)}>내용 편집</button>
-              <button className="btn ghost" onClick={() => setRoster(p.id)}>회차·출석·수료</button>
+              <Link className="btn ghost" to={path(`/admin?program=${p.id}`)}>신청자 보기</Link>
+              <Link className="btn ghost" to={path(`/admin/attendance?program=${p.id}`)}>출석·수료</Link>
             </div>
           </li>
         ))}
@@ -163,7 +187,7 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
 
 interface RosterApp { id: string; participantName: string; photoOk?: boolean; trackIds: string[]; status: string; certificateId?: string; participant: { kind: string } }
 
-function Roster({ programId, onBack }: { programId: string; onBack(): void }) {
+function Roster({ programId }: { programId: string }) {
   const { path } = useApp();
   const { data, reload } = useLoad<{ program: Program; sessions: ClassSession[]; applications: RosterApp[]; attendance: Attendance[]; certificates: Certificate[] }>('programRoster', { programId }, [programId]);
   const [form, setForm] = useState({ date: '', trackId: '', title: '' });
@@ -177,7 +201,6 @@ function Roster({ programId, onBack }: { programId: string; onBack(): void }) {
   const defaultPeriod = sessions.length ? `${sessions[0].date.replace(/-/g, '.')} ~ ${sessions[sessions.length - 1].date.replace(/-/g, '.')}` : '';
   return (
     <div>
-      <button className="linklike" onClick={onBack}>← 목록</button>
       <h2 className="h3">{p.title.ko} · 회차·출석·수료</h2>
       <div className="row wrap">
         <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} aria-label="날짜" />

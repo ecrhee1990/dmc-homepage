@@ -705,7 +705,14 @@ export const handlers: Record<string, Handler> = {
   },
   adminPrograms: {
     level: 'staff',
-    fn: ({ db }) => db.programs.slice().sort((a, b) => a.order - b.order),
+    fn: ({ db }) => db.programs.slice().sort((a, b) => a.order - b.order).map((p) => {
+      // 신청자 수: 상태별, 그리고 반별 (접수·승인·대기 중인 신청만)
+      const apps = db.applications.filter((x) => x.programId === p.id);
+      const n = (s: string) => apps.filter((x) => x.status === s).length;
+      const live = apps.filter((x) => ['pending', 'approved', 'waitlist'].includes(x.status));
+      const tracks = Object.fromEntries(p.tracks.map((t) => [t.id, live.filter((x) => x.trackIds.includes(t.id)).length]));
+      return { ...p, counts: { pending: n('pending'), approved: n('approved'), waitlist: n('waitlist'), completed: n('completed'), live: live.length, tracks } };
+    }),
   },
   saveProgram: {
     level: 'staff',
@@ -747,10 +754,10 @@ export const handlers: Record<string, Handler> = {
     fn: ({ db }, a) => {
       const q = str(a?.q).toLowerCase();
       return db.applications
-        .filter((x) => (!a?.programId || x.programId === a.programId) && (!a?.status || x.status === a.status))
+        .filter((x) => (!a?.programId || x.programId === a.programId) && (!a?.status || x.status === a.status) && (!a?.trackId || x.trackIds.includes(String(a.trackId))))
         .map((x) => {
           const m = db.members.find((mm) => mm.id === x.memberId);
-          return { ...appView(db, x), region: x.region ?? m?.region, member: m ? { id: m.id, name: m.name, username: m.username, phone: m.phone, wechatId: m.wechatId, koreanLevel: m.koreanLevel } : null };
+          return { ...appView(db, x), region: x.region ?? m?.region, member: m ? { id: m.id, name: m.name, nameZh: m.nameZh, username: m.username, phone: m.phone, email: m.email, wechatId: m.wechatId, koreanLevel: m.koreanLevel } : null };
         })
         .filter((x) => regionMatches(x.region, str(a?.region, 20)))
         .filter((x) => !q || [x.member?.name, x.member?.username, x.member?.phone, x.participantName].some((v) => v?.toLowerCase().includes(q)))
