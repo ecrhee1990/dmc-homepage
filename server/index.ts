@@ -203,10 +203,12 @@ app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(sitemapXm
 if (existsSync(dist)) {
   const indexHtml = readFileSync(path.join(dist, 'index.html'), 'utf8');
   app.get('/', (_req, res) => res.redirect(301, '/ko'));
-  app.use(express.static(dist, { index: false }));
+  // Hashed bundles never change; pages must always be checked so a new deploy shows at once.
+  app.use(express.static(dist, { index: false, setHeaders: (res, file) => { if (/[\\/]assets[\\/]/.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); } }));
   app.get(/^\/(?!api\/|uploads\/).*/, (req, res) => {
     const s = db.settings;
     const { html, status } = renderPage(indexHtml, db, req.path, originOf(req), { google: s.googleVerify, naver: s.naverVerify });
+    res.setHeader('Cache-Control', 'no-cache');
     res.status(status).type('html').send(html);
   });
 }
