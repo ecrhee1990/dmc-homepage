@@ -16,8 +16,8 @@ const shownAs = (p: Program) => {
 };
 type AdminProgram = Program & { counts: { pending: number; approved: number; waitlist: number; completed: number; live: number; tracks: Record<string, number> } };
 
-/** 출석·수료: its own tab. Pick a program, then sessions, attendance and certificates. */
-export function AdminAttendance() {
+/** 출석 and 수료·수료증 are separate tabs. Pick a program, then sessions and attendance, or completion and certificates. */
+export function AdminAttendance({ part = 'attendance', version = 0, onChanged }: { part?: 'attendance' | 'completion'; version?: number; onChanged?(): void }) {
   const [sp, setSp] = useSearchParams();
   const programId = sp.get('program') ?? '';
   const { data } = useLoad<AdminProgram[]>('adminPrograms');
@@ -27,10 +27,10 @@ export function AdminAttendance() {
       <div className="filters">
         <select value={programId} onChange={(e) => setSp(e.target.value ? { program: e.target.value } : {})} aria-label="프로그램">
           <option value="">프로그램 고르기</option>
-          {list.map((p) => <option key={p.id} value={p.id}>{p.title.ko} (승인 {p.counts.approved}명)</option>)}
+          {list.map((p) => <option key={p.id} value={p.id}>{p.title.ko} (승인 {p.counts.approved}명{p.counts.completed ? ` · 수료 ${p.counts.completed}명` : ''})</option>)}
         </select>
       </div>
-      {programId ? <Roster key={programId} programId={programId} /> : <Empty>프로그램을 고르면 회차, 출석, 수료를 관리할 수 있어요. 승인된 신청자만 나와요.</Empty>}
+      {programId ? <Roster key={`${programId}${part}${version}`} programId={programId} part={part} onChanged={onChanged} /> : <Empty>{part === 'attendance' ? '프로그램을 고르면 회차를 만들고 출석을 체크할 수 있어요. 승인된 신청자만 나와요.' : '프로그램을 고르면 참여자별 출석 횟수를 보면서 수료 처리하고 수료증을 발급할 수 있어요.'}</Empty>}
     </div>
   );
 }
@@ -69,7 +69,8 @@ export default function AdminPrograms() {
             <div className="row">
               <button className="btn ghost" onClick={() => setEdit(p)}>내용 편집</button>
               <Link className="btn ghost" to={path(`/admin?program=${p.id}`)}>신청자 보기</Link>
-              <Link className="btn ghost" to={path(`/admin/attendance?program=${p.id}`)}>출석·수료</Link>
+              <Link className="btn ghost" to={path(`/admin/attendance?program=${p.id}`)}>출석</Link>
+              <Link className="btn ghost" to={path(`/admin/completion?program=${p.id}`)}>수료·수료증</Link>
             </div>
           </li>
         ))}
@@ -187,9 +188,10 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
 
 interface RosterApp { id: string; participantName: string; photoOk?: boolean; trackIds: string[]; status: string; certificateId?: string; participant: { kind: string } }
 
-function Roster({ programId }: { programId: string }) {
+function Roster({ programId, part, onChanged }: { programId: string; part: 'attendance' | 'completion'; onChanged?(): void }) {
   const { path } = useApp();
-  const { data, reload } = useLoad<{ program: Program; sessions: ClassSession[]; applications: RosterApp[]; attendance: Attendance[]; certificates: Certificate[] }>('programRoster', { programId }, [programId]);
+  const { data, reload: load } = useLoad<{ program: Program; sessions: ClassSession[]; applications: RosterApp[]; attendance: Attendance[]; certificates: Certificate[] }>('programRoster', { programId }, [programId]);
+  const reload = () => { load(); onChanged?.(); };
   const [form, setForm] = useState({ date: '', trackId: '', title: '' });
   const [period, setPeriod] = useState('');
   const { run, busy, error } = useAction();
@@ -201,7 +203,8 @@ function Roster({ programId }: { programId: string }) {
   const defaultPeriod = sessions.length ? `${sessions[0].date.replace(/-/g, '.')} ~ ${sessions[sessions.length - 1].date.replace(/-/g, '.')}` : '';
   return (
     <div>
-      <h2 className="h3">{p.title.ko} · 회차·출석·수료</h2>
+      <h2 className="h3">{p.title.ko} · {part === 'attendance' ? '회차·출석' : '수료·수료증'}</h2>
+      {part === 'attendance' && (<>
       <div className="row wrap">
         <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} aria-label="날짜" />
         {p.tracks.length > 0 && (
@@ -248,14 +251,17 @@ function Roster({ programId }: { programId: string }) {
           </table>
         </div>
       )}
-      {applications.length > 0 && (
+      </>)}
+      {part === 'completion' && applications.length === 0 && <Empty>승인된 참여자가 없어요. 신청 관리에서 먼저 승인해 주세요.</Empty>}
+      {part === 'completion' && applications.length > 0 && (
         <section className="panel">
           <h3 className="h4">수료 처리·수료증 발급</h3>
+          <Alert kind="error">{error}</Alert>
           <label className="field"><span className="field-l">수료증에 적을 교육 기간</span><input placeholder={defaultPeriod || '예: 2026.12.15 ~ 2027.02.23'} value={period} onChange={(e) => setPeriod(e.target.value)} /></label>
           <ul className="plain">
             {applications.map((a) => (
               <li key={a.id} className="row between">
-                <span>{a.participantName} {a.status === 'completed' && <b className="badge st-completed">수료</b>}</span>
+                <span>{a.participantName} {a.status === 'completed' && <b className="badge st-completed">수료</b>} {sessions.length > 0 && <small className="muted">출석 {sessions.filter((s) => isPresent(s.id, a.id)).length}/{sessions.filter((s) => inSession(s, a)).length}</small>}</span>
                 {a.certificateId ? (
                   <CertTools cert={certificates.find((c) => c.id === a.certificateId)} id={a.certificateId} onDone={reload} />
                 ) : (

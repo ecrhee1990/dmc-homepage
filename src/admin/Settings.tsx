@@ -75,11 +75,12 @@ export function AdminSettings() {
   );
 }
 
-export function AdminCertificates() {
+export function AdminCertificates({ onChanged }: { onChanged?(): void } = {}) {
   const { path } = useApp();
-  const { data, reload } = useLoad<Certificate[]>('adminCertificates');
+  const { data, reload: load } = useLoad<Certificate[]>('adminCertificates');
+  const reload = () => { load(); onChanged?.(); };
   if (!data) return <p>불러오는 중…</p>;
-  if (!data.length) return <Empty>발급한 수료증이 없어요. ‘프로그램·출석·수료’에서 수료 처리하면 발급돼요.</Empty>;
+  if (!data.length) return <Empty>발급한 수료증이 없어요. 위에서 프로그램을 골라 수료 처리하면 발급돼요.</Empty>;
   return (
     <table className="list stack">
       <thead><tr><th>번호</th><th>이름</th><th>과정</th><th>발급일</th><th></th></tr></thead>

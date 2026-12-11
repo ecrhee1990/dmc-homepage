@@ -19,11 +19,11 @@ import AdminSms from './Sms';
 const TABS: [string, string, boolean?][] = [
   ['', '신청 관리'],
   ['programs', '프로그램'],
-  ['attendance', '출석·수료'],
+  ['attendance', '출석'],
+  ['completion', '수료·수료증'],
   ['members', '회원'],
   ['volunteers', '자원봉사'],
   ['report', '사업실적 보고서'],
-  ['certificates', '수료증'],
   ['posts', '게시글'],
   ['photos', '사진'],
   ['inquiries', '상담·문의'],
@@ -56,7 +56,8 @@ export default function Admin() {
         <Route path="members" element={<AdminMembers />} />
         <Route path="volunteers" element={<AdminVolunteers />} />
         <Route path="report" element={<AdminReport />} />
-        <Route path="certificates" element={<AdminCertificates />} />
+        <Route path="completion" element={<Completion />} />
+        <Route path="certificates" element={<Navigate to={path('/admin/completion')} replace />} />
         <Route path="posts" element={<AdminPosts />} />
         <Route path="photos" element={<AdminPhotos />} />
         <Route path="inquiries" element={<Inquiries />} />
@@ -217,6 +218,19 @@ function Inquiries() {
           ))}
         </ul>
       )}
+    </>
+  );
+}
+
+/** 수료·수료증: completion for one program, then every certificate issued so far. Changes on either side refresh the other. */
+function Completion() {
+  const [v, setV] = useState(0);
+  const [w, setW] = useState(0);
+  return (
+    <>
+      <AdminAttendance part="completion" version={w} onChanged={() => setV((x) => x + 1)} />
+      <h2 className="h3" style={{ marginTop: 32 }}>발급한 수료증 전체</h2>
+      <AdminCertificates key={v} onChanged={() => setW((x) => x + 1)} />
     </>
   );
 }
