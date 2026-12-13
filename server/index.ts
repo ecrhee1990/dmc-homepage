@@ -317,6 +317,25 @@ async function applyProgramQrs() {
 }
 queue = queue.then(() => applyProgramQrs().catch((e) => console.warn('wechat qr failed:', e)));
 
+// Program posters shipped as import/program-poster/<programId>.png|jpg: applied once per new file.
+async function applyProgramPosters() {
+  const dir = path.join(ROOT, 'import', 'program-poster');
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    const m = /^([a-z0-9-]+)\.(png|jpe?g)$/i.exec(name);
+    const p = m && db.programs.find((x) => x.id === m[1]);
+    if (!p) continue;
+    const buf = readFileSync(path.join(dir, name));
+    const hash = createHash('sha256').update(buf).digest('hex').slice(0, 16);
+    if (p.posterHash === hash) continue;
+    p.poster = await env.saveUpload(`data:image/${m![2].toLowerCase() === 'png' ? 'png' : 'jpeg'};base64,${buf.toString('base64')}`);
+    p.posterHash = hash;
+    save();
+    console.log('program poster applied:', p.id);
+  }
+}
+queue = queue.then(() => applyProgramPosters().catch((e) => console.warn('program poster failed:', e)));
+
 // One-time photo publishing from import/publish-photos.json ({ "key": "...", "ids": [...] }).
 // Done once per key, so a photo staff hide again later stays hidden.
 function publishPhotosOnce() {

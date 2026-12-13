@@ -289,6 +289,8 @@ function cleanProgram(a: any, existing?: Program): Program {
     wechatQr: a.wechatQrRemove ? undefined : existing?.wechatQr,
     wechatQrAt: a.wechatQrRemove ? undefined : existing?.wechatQrAt,
     wechatQrHash: existing?.wechatQrHash,
+    poster: a.posterRemove ? undefined : existing?.poster,
+    posterHash: existing?.posterHash, // kept so a repo poster file is not applied again over staff changes
     tracks: Array.isArray(a.tracks)
       ? a.tracks.slice(0, 10).map((t: any, i: number) => ({
           id: str(t.id, 40).replace(/[^a-z0-9-]/gi, '') || `t${i + 1}`,
@@ -345,7 +347,7 @@ export const handlers: Record<string, Handler> = {
       emailConfigured: env.emailConfigured,
       settings: siteSettings(db.settings),
       // accessInfo (Zoom number, password) never goes out with public data.
-      programs: db.programs.filter((p) => p.status !== 'hidden').sort((a, b) => a.order - b.order).map(({ accessInfo: _ai, wechatQr: _qr, wechatQrAt: _qa, wechatQrHash: _qh, ...rest }) => ({ ...rest, status: effectiveStatus(rest as Program, koreaDate(env.now())) })),
+      programs: db.programs.filter((p) => p.status !== 'hidden').sort((a, b) => a.order - b.order).map(({ accessInfo: _ai, wechatQr: _qr, wechatQrAt: _qa, wechatQrHash: _qh, posterHash: _ph, ...rest }) => ({ ...rest, status: effectiveStatus(rest as Program, koreaDate(env.now())) })),
       posts: db.posts.filter((p) => p.published).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       photos: db.photos.filter((p) => p.public).sort((a, b) => a.order - b.order),
     }),
@@ -722,6 +724,10 @@ export const handlers: Record<string, Handler> = {
       if (!existing && db.programs.some((p) => p.id === a.id)) throw new AppError('id_taken', 409);
       const p = cleanProgram(a, existing);
       if (!p.title.ko) throw new AppError('required_missing');
+      if (typeof a.posterDataUrl === 'string' && a.posterDataUrl.startsWith('data:image/')) {
+        if (a.posterDataUrl.length > 15_000_000) throw new AppError('file_too_large', 413);
+        p.poster = await env.saveUpload(a.posterDataUrl);
+      }
       if (typeof a.wechatQrDataUrl === 'string' && a.wechatQrDataUrl.startsWith('data:image/')) {
         p.wechatQr = await env.saveUpload(a.wechatQrDataUrl);
         p.wechatQrAt = iso(env);

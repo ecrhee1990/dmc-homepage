@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../App';
-import { Alert, PhotoFigure, StatusBadge } from '../components/ui';
+import { Alert, PhotoFigure, StatusBadge, photoSrc } from '../components/ui';
 import { fmtDate, periodText, pick } from '../i18n';
 
 export default function ProgramDetail() {
@@ -32,6 +32,11 @@ export default function ProgramDetail() {
       <div className="detail-grid">
         <div className="detail-main">
           <p className="lead">{pick(p.description, lang)}</p>
+          {p.poster && (
+            <a className="poster" href={photoSrc(p.poster)} target="_blank" rel="noopener noreferrer" aria-label={t('prog.posterOpen')}>
+              <img src={photoSrc(p.poster)} alt={`${pick(p.title, lang)} ${t('prog.poster')}`} />
+            </a>
+          )}
           <dl className="facts">
             <dt>{t('f.target')}</dt><dd>{pick(p.target, lang)}</dd>
             {(p.runAlways || p.runStart || p.runEnd) && (<><dt>{t('f.run')}</dt><dd>{periodText(t, p.runStart, p.runEnd, 'period.always')}</dd></>)}

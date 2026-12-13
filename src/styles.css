@@ -643,3 +643,5 @@ div.narrow { max-width: 760px; }
 .install.top-card { margin: 14px auto 4px; }
 .install .linklike { font-weight: 700; color: var(--teal); }
 .foot .foot-app { color: #fff; text-decoration: underline; font: inherit; }
+.poster { display: block; max-width: 480px; margin: 8px 0 20px; border-radius: 14px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.08); cursor: zoom-in; }
+.poster img { display: block; width: 100%; height: auto; }

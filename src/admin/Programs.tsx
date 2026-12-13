@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { Attendance, Certificate, ClassSession, L10n, Program } from '../../shared/types';
 import { useApp } from '../App';
 import { call } from '../api';
-import { Alert, Empty, useAction, useLoad } from '../components/ui';
+import { Alert, Empty, photoSrc, useAction, useLoad } from '../components/ui';
 
 // Same rule as effectiveStatus in shared/core.ts: what visitors see today when dates override the chosen status.
 const shownAs = (p: Program) => {
@@ -104,8 +104,11 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
   const set = <K extends keyof Program>(k: K) => (v: Program[K]) => setP({ ...p, [k]: v });
   const [qrData, setQrData] = useState<string | null>(null);
   const [qrRemove, setQrRemove] = useState(false);
+  const [posterData, setPosterData] = useState<string | null>(null);
+  const [posterRemove, setPosterRemove] = useState(false);
+  const posterShown = posterData ?? (posterRemove ? null : p.poster ?? null);
   const save = async () => {
-    if (await run(() => call('saveProgram', { ...p, existingId: program?.id, wechatQrDataUrl: qrData ?? undefined, wechatQrRemove: qrRemove && !qrData }))) onDone();
+    if (await run(() => call('saveProgram', { ...p, existingId: program?.id, wechatQrDataUrl: qrData ?? undefined, wechatQrRemove: qrRemove && !qrData, posterDataUrl: posterData ?? undefined, posterRemove: posterRemove && !posterData }))) onDone();
   };
   const qrShown = qrData ?? (qrRemove ? null : p.wechatQr ?? null);
   const qrDays = p.wechatQrAt && !qrData ? Math.floor((Date.now() - new Date(p.wechatQrAt).getTime()) / 86_400_000) : null;
@@ -129,6 +132,21 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
       <L10nInput label="프로그램 이름 *" value={p.title} onChange={set('title')} />
       <L10nInput label="카드 요약" value={p.summary} onChange={set('summary')} />
       <L10nInput label="상세 설명" value={p.description} onChange={set('description')} area />
+      <fieldset className="l10n">
+        <legend>포스터 (선택)</legend>
+        <p className="muted small">프로그램 소개 화면에 자르지 않고 원본 비율 그대로 보여요. 누르면 크게 볼 수 있어요. 회의번호·비밀번호가 적힌 포스터는 올리지 마세요.</p>
+        {posterShown && <img src={posterShown.startsWith('data:') ? posterShown : photoSrc(posterShown)} alt="포스터" style={{ width: 200, height: 'auto', borderRadius: 10, display: 'block' }} />}
+        <div className="row">
+          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = () => { setPosterData(String(r.result)); setPosterRemove(false); };
+            r.readAsDataURL(f);
+          }} />
+          {posterShown && <button type="button" className="btn ghost danger" onClick={() => { setPosterData(null); setPosterRemove(true); }}>포스터 빼기</button>}
+        </div>
+      </fieldset>
       <L10nInput label="대상" value={p.target} onChange={set('target')} />
       <div className="period-row">
         <PeriodBox title="운영 기간" alwaysLabel="상시 운영" always={p.runAlways} start={p.runStart} end={p.runEnd} onChange={(al, s, e) => setP({ ...p, runAlways: al, runStart: s, runEnd: e })} />

@@ -44,7 +44,7 @@ function pageInfo(db: DB, lang: Lang, rest: string[]): PageInfo | null {
     const p = progs.find((x) => x.id === id);
     if (!p) return null;
     const text = [pick(p.summary, lang), pick(p.description, lang), pick(p.target, lang), pick(p.schedule, lang)].filter(Boolean).join(' ');
-    return { title: `${pick(p.title, lang)} | ${name}`, desc: cut(text, 160), body: wrap(pick(p.title, lang), cut(text, 1200)) };
+    return { title: `${pick(p.title, lang)} | ${name}`, desc: cut(text, 160), body: wrap(pick(p.title, lang), cut(text, 1200)), image: p.poster };
   }
   if ((sec === 'news' || sec === 'life') && id) {
     const p = db.posts.find((x) => x.id === id && x.published);

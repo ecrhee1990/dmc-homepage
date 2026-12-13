@@ -7,6 +7,8 @@ const d: Dict = {
   'nav.programs': { ko: '프로그램', zh: '项目课程' },
   'nav.news': { ko: '센터 소식', zh: '中心新闻' },
   'nav.life': { ko: '생활정보', zh: '生活信息' },
+  'prog.poster': { ko: '포스터', zh: '海报' },
+  'prog.posterOpen': { ko: '포스터 크게 보기', zh: '查看大图海报' },
   'nav.gallery': { ko: '갤러리', zh: '相册' },
   'gallery.title': { ko: '갤러리', zh: '活动相册' },
   'gallery.lead': { ko: '센터 활동 사진과 센터 소식에 올라온 사진을 모았어요. 사진을 누르면 크게 볼 수 있어요.', zh: '汇集了中心活动照片和中心新闻里的照片。点击照片可以放大查看。' },
