@@ -640,3 +640,6 @@ div.narrow { max-width: 760px; }
 .install .btn { flex: none; }
 .ios-share { vertical-align: -3px; color: var(--sky); }
 .install-x { position: absolute; top: 4px; right: 4px; width: 40px; height: 40px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; border-radius: 10px; }
+.install.top-card { margin: 14px auto 4px; }
+.install .linklike { font-weight: 700; color: var(--teal); }
+.foot .foot-app { color: #fff; text-decoration: underline; font: inherit; }
