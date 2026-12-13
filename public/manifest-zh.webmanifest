@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "多文化幸福中心",
+  "short_name": "多文化幸福中心",
+  "description": "安山元谷洞多文化幸福中心。项目报名、中心新闻、我的页面。",
+  "lang": "zh-Hans",
+  "start_url": "/zh?app=1",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fffdf9",
+  "theme_color": "#0b5753",
+  "categories": ["education", "social"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "项目课程", "url": "/zh/programs", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "我的页面", "url": "/zh/mypage", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
