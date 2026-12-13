@@ -15,7 +15,7 @@ import Counsel from './pages/Counsel';
 import { Login, Signup, FindAccount } from './pages/Auth';
 import MyPage from './pages/MyPage';
 import CertificateView from './pages/Certificate';
-import InstallApp from './components/InstallApp';
+import InstallApp, { isStandalone, showInstallCard } from './components/InstallApp';
 import Admin from './admin/Admin';
 import emblemUrl from './assets/logo-emblem.webp';
 import fullLogoUrl from './assets/logo-full.webp';
@@ -152,6 +152,7 @@ function Layout({ children }: { children: ReactNode }) {
     nav(path('/'));
   };
   const isStaff = me && me.role !== 'member';
+  const isHome = /^\/(ko|zh)\/?$/.test(loc.pathname);
   return (
     <>
       {site?.mode === 'preview' && (
@@ -217,8 +218,9 @@ function Layout({ children }: { children: ReactNode }) {
           </NavLink>
         ))}
       </nav>
+      {!IS_ARTIFACT && isHome && <InstallApp top />}
       <main id="main">{site ? children : <p className="band">{tr('loading')}</p>}</main>
-      {!IS_ARTIFACT && <InstallApp />}
+      {!IS_ARTIFACT && !isHome && <InstallApp />}
       <footer className="foot no-print">
         <div className="foot-in">
           <div className="foot-brand">
@@ -232,6 +234,7 @@ function Layout({ children }: { children: ReactNode }) {
             <p>{site?.settings.address[lang] || site?.settings.address.ko || site?.settings.location[lang]}</p>
             {site?.settings.phone && <p>{tr('contact.phone')} {site.settings.phone}</p>}
             {site?.settings.email && <p>{site.settings.email}</p>}
+            {!IS_ARTIFACT && !isStandalone() && <p><button className="linklike foot-app" onClick={showInstallCard}>{tr('app.footer')}</button></p>}
           </div>
         </div>
       </footer>
