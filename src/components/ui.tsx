@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import type { Photo, Program } from '../../shared/types';
+import type { Photo, Program, SiteInfo } from '../../shared/types';
 import { useApp } from '../App';
+import emblemUrl from '../assets/logo-emblem.webp';
 import { ApiError, call, IS_ARTIFACT } from '../api';
 import { errText, periodText, pick } from '../i18n';
 
@@ -56,10 +57,38 @@ export function AppStatusBadge({ status }: { status: string }) {
   return <span className={`badge st-${status}`}>{t(`st.${status}`)}</span>;
 }
 
+/** Picture for a program card: the chosen photo, else the poster, else a photo of this program,
+ *  else the first photo of the newest post whose title names the program. */
+export function programImage(p: Program, site: SiteInfo | null): { src: string; poster: boolean } | null {
+  if (!site) return null;
+  const photo = (id?: string) => site.photos.find((ph) => ph.id === id && ph.src);
+  const chosen = photo(p.cardPhotoId);
+  if (chosen) return { src: chosen.src!, poster: false };
+  if (p.poster) return { src: p.poster, poster: true };
+  const own = site.photos.filter((ph) => ph.programId === p.id && ph.src).sort((a, b) => a.order - b.order)[0];
+  if (own) return { src: own.src!, poster: false };
+  const name = p.title.ko.trim();
+  for (const post of site.posts) {
+    if (!name || !post.title.ko.includes(name)) continue;
+    const id = post.body.ko.match(/\[\[photo:([a-z0-9-]+)\]\]/)?.[1] ?? post.photoIds[0];
+    const ph = photo(id);
+    if (ph) return { src: ph.src!, poster: false };
+  }
+  return null;
+}
+
 export function ProgramCard({ p }: { p: Program }) {
-  const { lang, t, path } = useApp();
+  const { lang, t, path, site } = useApp();
+  const img = programImage(p, site);
   return (
-    <article className="pcard">
+    <article className="pcard has-img">
+      {!img && <Link to={path(`/programs/${p.id}`)} className="pcard-img ph" tabIndex={-1} aria-hidden><img src={emblemUrl} alt="" /></Link>}
+      {img && (
+        <Link to={path(`/programs/${p.id}`)} className={`pcard-img ${img.poster ? 'is-poster' : ''}`} tabIndex={-1} aria-hidden>
+          <img className="bg" src={photoSrc(img.src)} alt="" loading="lazy" />
+          <img className="fg" src={photoSrc(img.src)} alt="" loading="lazy" />
+        </Link>
+      )}
       <div className="pcard-top">
         <span className="pcard-cat">{t(`cat.${p.category}`)}</span>
         <StatusBadge status={p.status} />

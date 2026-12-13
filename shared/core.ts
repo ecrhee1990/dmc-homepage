@@ -290,6 +290,7 @@ function cleanProgram(a: any, existing?: Program): Program {
     wechatQrAt: a.wechatQrRemove ? undefined : existing?.wechatQrAt,
     wechatQrHash: existing?.wechatQrHash,
     poster: a.posterRemove ? undefined : existing?.poster,
+    cardPhotoId: str(a.cardPhotoId, 40) || undefined,
     posterHash: existing?.posterHash, // kept so a repo poster file is not applied again over staff changes
     tracks: Array.isArray(a.tracks)
       ? a.tracks.slice(0, 10).map((t: any, i: number) => ({

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import type { Attendance, Certificate, ClassSession, L10n, Program } from '../../shared/types';
+import type { Attendance, Certificate, ClassSession, L10n, Photo, Program } from '../../shared/types';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Empty, photoSrc, useAction, useLoad } from '../components/ui';
@@ -104,6 +104,8 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
   const set = <K extends keyof Program>(k: K) => (v: Program[K]) => setP({ ...p, [k]: v });
   const [qrData, setQrData] = useState<string | null>(null);
   const [qrRemove, setQrRemove] = useState(false);
+  const photos = useLoad<Photo[]>('adminPhotos').data ?? [];
+  const [pickCard, setPickCard] = useState(false);
   const [posterData, setPosterData] = useState<string | null>(null);
   const [posterRemove, setPosterRemove] = useState(false);
   const posterShown = posterData ?? (posterRemove ? null : p.poster ?? null);
@@ -146,6 +148,25 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
           }} />
           {posterShown && <button type="button" className="btn ghost danger" onClick={() => { setPosterData(null); setPosterRemove(true); }}>포스터 빼기</button>}
         </div>
+      </fieldset>
+      <fieldset className="l10n">
+        <legend>목록 카드 사진</legend>
+        <p className="muted small">프로그램 목록 카드 위에 보이는 사진이에요. ‘자동’이면 포스터, 이 프로그램으로 표시된 사진, 프로그램 이름이 들어간 소식 글의 첫 사진 순서로 골라요. 공개된 사진만 보여요.</p>
+        <div className="row">
+          {p.cardPhotoId && photos.find((x) => x.id === p.cardPhotoId)?.src && <img src={photoSrc(photos.find((x) => x.id === p.cardPhotoId)!.src!)} alt="" style={{ width: 140, height: 90, objectFit: 'cover', borderRadius: 8 }} />}
+          <span>{p.cardPhotoId ? '직접 고른 사진' : '자동'}</span>
+          <button type="button" className="btn ghost" onClick={() => setPickCard(!pickCard)}>사진 고르기</button>
+          {p.cardPhotoId && <button type="button" className="btn ghost" onClick={() => setP({ ...p, cardPhotoId: undefined })}>자동으로</button>}
+        </div>
+        {pickCard && (
+          <div className="blk-picker">
+            {photos.filter((x) => x.src && x.public).map((x) => (
+              <button type="button" key={x.id} title={x.caption.ko} onClick={() => { setP({ ...p, cardPhotoId: x.id }); setPickCard(false); }}>
+                <img src={photoSrc(x.src!)} alt={x.caption.ko} loading="lazy" />
+              </button>
+            ))}
+          </div>
+        )}
       </fieldset>
       <L10nInput label="대상" value={p.target} onChange={set('target')} />
       <div className="period-row">

@@ -645,3 +645,18 @@ div.narrow { max-width: 760px; }
 .foot .foot-app { color: #fff; text-decoration: underline; font: inherit; }
 .poster { display: block; max-width: 480px; margin: 8px 0 20px; border-radius: 14px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.08); cursor: zoom-in; }
 .poster img { display: block; width: 100%; height: auto; }
+/* Program card picture: whole image (never cropped) over a soft blurred copy */
+.pcard.has-img { padding-top: 0; overflow: hidden; }
+.pcard-img { position: relative; display: block; height: 210px; margin: 0 -18px 14px; overflow: hidden; background: var(--tint); }
+.pcard-img .bg { position: absolute; inset: -20px; width: calc(100% + 40px); height: calc(100% + 40px); object-fit: cover; filter: blur(18px) saturate(1.1); opacity: .55; }
+.pcard-img .fg { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; }
+.pcard-img.is-poster { height: 260px; }
+@media (min-width: 900px) {
+  .cards.single .pcard.has-img { grid-template-columns: 280px minmax(0, 1fr) minmax(0, 1.2fr); grid-template-areas: "img top meta" "img title meta" "img sum meta" "img more meta"; padding: 0 32px 0 0; column-gap: 32px; }
+  .cards.single .pcard.has-img > :not(.pcard-img):first-of-type { margin-top: 28px; }
+  .cards.single .pcard-img { grid-area: img; margin: 0; height: auto; min-height: 320px; }
+  .cards.single .pcard.has-img .meta { margin: 28px 0; }
+}
+.pcard-img.ph { display: grid; place-items: center; }
+.pcard-img.ph img { width: 72px; height: 72px; opacity: .35; filter: grayscale(.3); }
+@media (min-width: 900px) { .cards.single .pcard.has-img .pcard-more { margin-bottom: 20px; } }
