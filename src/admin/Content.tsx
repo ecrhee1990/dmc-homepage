@@ -19,7 +19,8 @@ export function AdminPosts() {
   const photos = [...loaded, ...extra.filter((p) => !loaded.some((x) => x.id === p.id))];
   const [edit, setEdit] = useState<Partial<Post> | null>(null);
   const [blocks, setBlocks] = useState<Block[]>([]);
-  const open = (p: Partial<Post>) => { setBlocks(toBlocks(p)); setEdit(p); };
+  const [announce, setAnnounce] = useState(false);
+  const open = (p: Partial<Post>) => { setBlocks(toBlocks(p)); setAnnounce(!p.id); setEdit(p); };
   const { run, busy, error } = useAction();
   const done = () => { setEdit(null); reload(); refreshSite(); };
   if (edit)
@@ -38,9 +39,10 @@ export function AdminPosts() {
         <L10nInput label="제목" value={edit.title ?? blank()} onChange={(v) => setEdit({ ...edit, title: v })} />
         <BlockEditor blocks={blocks} onChange={setBlocks} photos={photos} onUploaded={(p) => setExtra((x) => [...x, p])} />
         <label className="check"><input type="checkbox" checked={!!edit.published} onChange={(e) => setEdit({ ...edit, published: e.target.checked })} /><span>공개</span></label>
+        <label className="check"><input type="checkbox" checked={announce} disabled={!edit.published} onChange={(e) => setAnnounce(e.target.checked)} /><span>저장하면서 회원들에게 알림 보내기 <small className="muted">(알림을 켠 회원의 휴대폰에 푸시, 모든 회원의 마이페이지 알림에 표시)</small></span></label>
         <Alert kind="error">{error}</Alert>
         <div className="row">
-          <button className="btn" disabled={busy} onClick={() => run(() => call('savePost', { ...edit, ...fromBlocks(blocks) })).then((r) => r && done())}>저장</button>
+          <button className="btn" disabled={busy} onClick={() => run(() => call('savePost', { ...edit, ...fromBlocks(blocks), announce: announce && !!edit.published })).then((r) => r && done())}>저장</button>
           {edit.id && <button className="btn ghost danger" disabled={busy} onClick={() => run(() => call('deletePost', { id: edit.id })).then(done)}>삭제</button>}
         </div>
       </div>

@@ -104,6 +104,7 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
   const set = <K extends keyof Program>(k: K) => (v: Program[K]) => setP({ ...p, [k]: v });
   const [qrData, setQrData] = useState<string | null>(null);
   const [qrRemove, setQrRemove] = useState(false);
+  const [announce, setAnnounce] = useState(false);
   const [cardUploads, setCardUploads] = useState<Photo[]>([]);
   const photos = [...(useLoad<Photo[]>('adminPhotos').data ?? []), ...cardUploads];
   const [pickCard, setPickCard] = useState(false);
@@ -111,7 +112,7 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
   const [posterRemove, setPosterRemove] = useState(false);
   const posterShown = posterData ?? (posterRemove ? null : p.poster ?? null);
   const save = async () => {
-    if (await run(() => call('saveProgram', { ...p, existingId: program?.id, wechatQrDataUrl: qrData ?? undefined, wechatQrRemove: qrRemove && !qrData, posterDataUrl: posterData ?? undefined, posterRemove: posterRemove && !posterData }))) onDone();
+    if (await run(() => call('saveProgram', { ...p, existingId: program?.id, wechatQrDataUrl: qrData ?? undefined, wechatQrRemove: qrRemove && !qrData, posterDataUrl: posterData ?? undefined, posterRemove: posterRemove && !posterData, announce }))) onDone();
   };
   const qrShown = qrData ?? (qrRemove ? null : p.wechatQr ?? null);
   const qrDays = p.wechatQrAt && !qrData ? Math.floor((Date.now() - new Date(p.wechatQrAt).getTime()) / 86_400_000) : null;
@@ -232,6 +233,7 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
         </div>
       )}
       <Alert kind="error">{error}</Alert>
+      <label className="check"><input type="checkbox" checked={announce} disabled={p.status === 'hidden'} onChange={(e) => setAnnounce(e.target.checked)} /><span>저장하면서 회원들에게 알림 보내기 <small className="muted">(새 프로그램이나 모집 시작을 알릴 때)</small></span></label>
       <div className="row"><button className="btn" disabled={busy} onClick={save}>저장</button><button className="btn ghost" onClick={onDone}>취소</button></div>
     </div>
   );

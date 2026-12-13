@@ -33,6 +33,7 @@ export interface Member {
   tags: MemberTag[];
   consents: { privacyAt: string; photo: boolean; photoAt: string; sms?: boolean; smsAt?: string }; // sms: agreed to news/promotion texts
   region?: Region; // last place given when applying (fills the next form)
+  broadcastsSeenAt?: string; // 알림: broadcasts after this are unread
   createdAt: string;
   adminMemo?: string;
 }
@@ -190,6 +191,28 @@ export interface Notice {
   createdAt: string;
   read: boolean;
   sms: 'not_configured' | 'sent' | 'failed' | 'none';
+  url?: string; // where the notice leads (path without language, e.g. /admin?program=x)
+}
+
+/** A new notice or program announced to every member (shown in 알림, pushed to members who turned it on). */
+export interface Broadcast {
+  id: string;
+  at: string;
+  title: L10n;
+  url: string; // path without language, e.g. /news/abc
+  by?: string;
+}
+
+/** One browser or installed app that receives push notifications. */
+export interface PushSub {
+  id: string;
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  memberId?: string;
+  lang: Lang;
+  news: boolean; // new notices and programs
+  staff: boolean; // new sign-ups and applications (staff only)
+  createdAt: string;
 }
 
 export interface Settings {
@@ -248,6 +271,9 @@ export interface DB {
   authSessions: AuthSession[];
   acct?: Accounting;
   smsLog?: SmsCampaign[];
+  broadcasts?: Broadcast[];
+  pushSubs?: PushSub[];
+  vapid?: { publicKey: string; privateKey: string }; // server only
 }
 
 /** One group text sent from admin › 단체 문자. */

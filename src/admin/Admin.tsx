@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PushToggle from '../components/PushToggle';
 import { Navigate, NavLink, Route, Routes, useSearchParams } from 'react-router-dom';
 import type { Inquiry, L10n, Program } from '../../shared/types';
 import { REGION_FILTERS, regionText } from '../../shared/regions';
@@ -44,6 +45,11 @@ export default function Admin() {
         <h1 className="h2">관리자</h1>
         <span className="muted">{me.name} · {isSuper ? '최고관리자' : '담당자'}</span>
       </div>
+      <details className="panel staff-push">
+        <summary><b>알림 설정</b> <span className="muted small">새 회원 가입·프로그램 신청이 들어오면 알려 드려요</span></summary>
+        <PushToggle kind="staff" label="이 휴대폰·컴퓨터에서 관리자 알림 받기" hint="새 가입자, 새 신청이 생기면 바로 알림이 와요." />
+        <p className="muted small">알림은 위쪽 종 모양(🔔)과 마이페이지 ‘알림’에도 쌓여요. 휴대폰마다, 컴퓨터마다 따로 켜야 해요. 아이폰은 홈페이지를 홈 화면에 추가한 앱에서 켜 주세요.</p>
+      </details>
       <nav className="scroll chips tabs admin-tabs">
         {TABS.filter(([, , sup]) => !sup || isSuper).map(([p, label]) => (
           <NavLink key={p} end to={path(`/admin${p ? `/${p}` : ''}`)}>{label}</NavLink>

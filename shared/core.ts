@@ -1,9 +1,10 @@
 // Business rules for the whole site. The server runs these with the signed-in member taken from an
 // HTTP-only session cookie, so permissions are enforced server-side. The browser preview runs the
 // same code against test data in localStorage.
-import { CITIES, REGIONS, REGION_WRITE_IN, regionMatches } from './regions';
+import { CITIES, REGIONS, REGION_WRITE_IN, regionMatches, regionText } from './regions';
 import type {
   SmsCampaign,
+  Broadcast, PushSub,
   MemberTag,
   ProgramStatus,
   Region,
@@ -34,6 +35,8 @@ export interface Env {
   /** Fetch a public image (server only) and return it as a data URL. */
   fetchImage?(url: string): Promise<string>;
   now(): number;
+  /** Send a push message to these subscriptions (server only). Gone subscriptions are removed by the server. */
+  sendPush?(subs: PushSub[], payload: { title: string; body: string; url: string; tag?: string }): void;
 }
 
 export class AppError extends Error {
@@ -170,11 +173,55 @@ function notify(c: Ctx, memberId: string, message: L10n) {
     sms: (c.env.smsConfigured ? 'sent' : 'not_configured') as 'sent' | 'not_configured' | 'failed',
   };
   c.db.notices.push(notice);
+  if (member) pushTo(c, (s) => s.memberId === member.id, { title: '다문화행복센터 · 多文化幸福中心', body: message[member.preferredLang] || message.ko, url: `/${member.preferredLang}/mypage` });
   if (c.env.smsConfigured && member) {
     c.env.sendSms!(member.phone, `[다문화행복센터] ${message[member.preferredLang] || message.ko}`)
       .then((ok) => { if (!ok) notice.sms = 'failed'; })
       .catch(() => { notice.sms = 'failed'; });
   }
+}
+
+/** A member's 알림: their own notices plus announcements made since they joined. */
+function myNotices(db: DB, m: Member) {
+  const own = db.notices.filter((n) => n.memberId === m.id);
+  const since = m.createdAt.slice(0, 10);
+  const seen = m.broadcastsSeenAt ?? '';
+  const casts = (db.broadcasts ?? []).filter((b) => b.at.slice(0, 10) >= since).map((b) => ({
+    id: b.id, memberId: m.id, message: b.title, createdAt: b.at, read: b.at <= seen, sms: 'none' as const, url: b.url,
+  }));
+  return [...own, ...casts].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+const POST_LABEL: Record<string, L10n> = { notice: { ko: '공지', zh: '通知' }, review: { ko: '활동 후기', zh: '活动回顾' }, life: { ko: '생활정보', zh: '生活信息' }, blog: { ko: '센터 소식', zh: '中心新闻' } };
+function announcePost(c: Ctx, p: Post) {
+  const l = POST_LABEL[p.type] ?? POST_LABEL.notice;
+  return broadcast(c, { ko: `[${l.ko}] ${p.title.ko || p.title.zh}`, zh: `【${l.zh}】${p.title.zh || p.title.ko}` }, `/${p.type === 'life' ? 'life' : 'news'}/${p.id}`);
+}
+
+function pushTo(c: Ctx, pick: (s: PushSub) => boolean, payload: { title: string; body: string; url: string; tag?: string }) {
+  const subs = (c.db.pushSubs ?? []).filter(pick);
+  if (subs.length && c.env.sendPush) c.env.sendPush(subs, payload);
+}
+
+const isStaff = (m?: Member | null) => !!m && (m.role === 'staff' || m.role === 'super');
+
+/** New sign-up or application: a notice for every staff member, and a push to staff devices that turned it on. */
+function alertStaff(c: Ctx, message: L10n, url: string, tag: string) {
+  const staff = c.db.members.filter(isStaff);
+  for (const s of staff) c.db.notices.push({ id: c.env.randomId(), memberId: s.id, message, createdAt: iso(c.env), read: false, sms: 'none', url });
+  const ids = new Set(staff.map((s) => s.id));
+  pushTo(c, (s) => s.staff && !!s.memberId && ids.has(s.memberId), { title: '다문화행복센터 관리자', body: message.ko, url: `/ko${url}`, tag });
+}
+
+/** A new notice or program for everyone: listed in each member's 알림 and pushed to devices that turned news on. */
+function broadcast(c: Ctx, title: L10n, url: string) {
+  const b: Broadcast = { id: c.env.randomId(), at: iso(c.env), title, url, by: c.actor?.name };
+  (c.db.broadcasts ??= []).push(b);
+  if (c.db.broadcasts.length > 200) c.db.broadcasts.splice(0, c.db.broadcasts.length - 200);
+  for (const lang of ['ko', 'zh'] as const) {
+    pushTo(c, (s) => s.news && s.lang === lang, { title: lang === 'zh' ? '多文化幸福中心' : '다문화행복센터', body: title[lang] || title.ko, url: `/${lang}${url}`, tag: b.id });
+  }
+  return b;
 }
 
 const STATUS_TEXT: Record<AppStatus, L10n> = {
@@ -402,6 +449,7 @@ export const handlers: Record<string, Handler> = {
         createdAt: t,
       };
       db.members.push(m);
+      alertStaff(c, { ko: `새 회원 가입: ${m.name}${m.region ? ` (${regionText(m.region, 'ko')})` : ''}`, zh: '' }, `/admin/members`, 'signup');
       return { token: newSession(c, m.id), member: strip(m) };
     },
   },
@@ -635,6 +683,7 @@ export const handlers: Record<string, Handler> = {
       };
       actor!.region = region;
       db.applications.push(app);
+      alertStaff(c, { ko: `새 신청: ${p.title.ko} · ${participantName(db, app)}${trackIds.length ? ` (${trackIds.map((id: string) => p.tracks.find((t) => t.id === id)?.name.ko ?? '').filter(Boolean).join(', ')})` : ''}`, zh: '' }, `/admin?program=${p.id}`, 'apply');
       if (p.category === 'korean' && !actor!.tags.includes('korean_student')) actor!.tags.push('korean_student');
       if (participant.kind === 'child' && !actor!.tags.includes('parent')) actor!.tags.push('parent');
       return appView(db, app);
@@ -669,16 +718,77 @@ export const handlers: Record<string, Handler> = {
         applications: apps.map((a) => appView(db, a)),
         history,
         certificates: db.certificates.filter((x) => x.memberId === actor!.id),
-        notices: db.notices.filter((n) => n.memberId === actor!.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30),
+        notices: myNotices(db, actor!).slice(0, 40),
         children: db.children.filter((ch) => ch.guardianId === actor!.id),
       };
+    },
+  },
+  // Header bell: how many unread notices (own notices plus center-wide announcements).
+  myAlerts: {
+    level: 'member',
+    fn: ({ db, actor }) => ({ unread: myNotices(db, actor!).filter((n) => !n.read).length }),
+  },
+  pushKey: {
+    level: 'public',
+    fn: ({ db }) => ({ key: db.vapid?.publicKey ?? null }),
+  },
+  // Turn push on for this browser/app. news: new notices and programs; staff: new sign-ups and applications (staff only).
+  pushSubscribe: {
+    level: 'public',
+    write: true,
+    fn: ({ db, env, actor }, a) => {
+      const endpoint = str(a.endpoint, 1000);
+      const keys = { p256dh: str(a.keys?.p256dh, 200), auth: str(a.keys?.auth, 200) };
+      if (!/^https:\/\//.test(endpoint) || !keys.p256dh || !keys.auth) throw new AppError('bad_request');
+      const subs = (db.pushSubs ??= []);
+      let s = subs.find((x) => x.endpoint === endpoint);
+      if (!s) {
+        if (subs.length >= 5000) throw new AppError('bad_request');
+        s = { id: env.randomId(), endpoint, keys, lang: 'ko', news: false, staff: false, createdAt: iso(env) };
+        subs.push(s);
+      }
+      s.keys = keys;
+      s.lang = a.lang === 'zh' ? 'zh' : 'ko';
+      if (actor) s.memberId = actor.id;
+      if (typeof a.news === 'boolean') s.news = a.news;
+      if (typeof a.staff === 'boolean') s.staff = a.staff && isStaff(actor);
+      return { news: s.news, staff: s.staff };
+    },
+  },
+  pushStatus: {
+    level: 'public',
+    fn: ({ db }, a) => {
+      const s = (db.pushSubs ?? []).find((x) => x.endpoint === a.endpoint);
+      return s ? { news: s.news, staff: s.staff } : null;
+    },
+  },
+  pushUnsubscribe: {
+    level: 'public',
+    write: true,
+    fn: ({ db }, a) => {
+      db.pushSubs = (db.pushSubs ?? []).filter((x) => x.endpoint !== a.endpoint);
+      return { ok: true };
+    },
+  },
+  // Staff: send a notice about a post or program by hand (also offered when saving).
+  announce: {
+    level: 'staff',
+    write: true,
+    fn: (c, a) => {
+      const url = str(a.url, 200);
+      if (!/^\/(news|life|programs)\/[a-z0-9-]+$/.test(url)) throw new AppError('bad_request');
+      const title = l10n(a.title, 200);
+      if (!title.ko && !title.zh) throw new AppError('required_missing');
+      const b = broadcast(c, title, url);
+      return { id: b.id, devices: (c.db.pushSubs ?? []).filter((s) => s.news).length };
     },
   },
   markNoticesRead: {
     level: 'member',
     write: true,
-    fn: ({ db, actor }) => {
+    fn: ({ db, actor, env }) => {
       db.notices.forEach((n) => { if (n.memberId === actor!.id) n.read = true; });
+      actor!.broadcastsSeenAt = iso(env);
       return { ok: true };
     },
   },
@@ -720,7 +830,8 @@ export const handlers: Record<string, Handler> = {
   saveProgram: {
     level: 'staff',
     write: true,
-    fn: async ({ db, env }, a) => {
+    fn: async (c, a) => {
+      const { db, env } = c;
       const existing = a.existingId ? db.programs.find((p) => p.id === a.existingId) : undefined;
       if (!existing && db.programs.some((p) => p.id === a.id)) throw new AppError('id_taken', 409);
       const p = cleanProgram(a, existing);
@@ -735,6 +846,7 @@ export const handlers: Record<string, Handler> = {
       }
       if (existing) Object.assign(existing, p);
       else db.programs.push(p);
+      if (a.announce && p.status !== 'hidden') broadcast(c, { ko: `[프로그램] ${p.title.ko}`, zh: `【项目】${p.title.zh || p.title.ko}` }, `/programs/${p.id}`);
       return p;
     },
   },
@@ -1086,18 +1198,22 @@ export const handlers: Record<string, Handler> = {
   savePost: {
     level: 'staff',
     write: true,
-    fn: ({ db, env }, a) => {
+    fn: (c, a) => {
+      const { db, env } = c;
       const existingType = a.id ? db.posts.find((p) => p.id === a.id)?.type : undefined;
       const type = existingType === 'blog' ? 'blog' : ['notice', 'review', 'life'].includes(a.type) ? a.type : 'notice';
       const data = { type, title: l10n(a.title, 200), body: l10n(a.body), photoIds: Array.isArray(a.photoIds) ? a.photoIds.map(String) : [], published: !!a.published };
       if (!data.title.ko && !data.title.zh) throw new AppError('required_missing');
       const existing = a.id ? db.posts.find((p) => p.id === a.id) : undefined;
+      let post: Post;
       if (existing) {
         Object.assign(existing, data, { updatedAt: iso(env) });
-        return existing;
+        post = existing;
+      } else {
+        post = { id: env.randomId(), ...data, createdAt: iso(env), updatedAt: iso(env) } as Post;
+        db.posts.push(post);
       }
-      const post: Post = { id: env.randomId(), ...data, createdAt: iso(env), updatedAt: iso(env) } as Post;
-      db.posts.push(post);
+      if (a.announce && post.published) announcePost(c, post);
       return post;
     },
   },
@@ -1121,7 +1237,11 @@ export const handlers: Record<string, Handler> = {
       if (!isBlogId(id)) throw new AppError('blog_not_set');
       let xml: string;
       try { xml = await env.fetchText(blogFeedUrl(id)); } catch { throw new AppError('blog_fetch_failed', 502); }
+      const before = new Set(db.posts.map((p) => p.id));
       const r = mergeBlogItems(db, parseNaverRss(xml, id), env);
+      // A new blog post from the last 3 days is announced to members (older ones found late are not).
+      const recent = new Date(env.now() - 3 * 86_400_000).toISOString();
+      for (const p of db.posts.filter((x) => !before.has(x.id) && x.type === 'blog' && x.published && x.createdAt >= recent).slice(0, 3)) announcePost(c, p);
       // Then copy whole posts (text and pictures, as on Naver) for blog links not copied yet: a few per run.
       let copied = 0;
       if (env.fetchImage) {

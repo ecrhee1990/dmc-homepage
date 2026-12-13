@@ -10,6 +10,7 @@ import { upgradeDb } from '../shared/seed';
 import type { DB } from '../shared/types';
 import { smsSender, emailSender } from './notify';
 import { renderPage, robotsTxt, sitemapXml } from './seo';
+import webpush from 'web-push';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -29,6 +30,19 @@ const sms = smsSender();
 const mail = emailSender();
 
 const env: Env = {
+  // Push messages to phones and browsers (Web Push). Keys are made once and kept in the data file.
+  sendPush(subs, payload) {
+    if (!db.vapid) return;
+    const opts = { vapidDetails: { subject: `${(process.env.SITE_URL || 'https://happymc.kr').replace(/\/$/, '')}/ko/contact`, publicKey: db.vapid.publicKey, privateKey: db.vapid.privateKey }, TTL: 24 * 3600 };
+    const body = JSON.stringify(payload);
+    for (const s of subs) {
+      webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body, opts).catch((e: { statusCode?: number }) => {
+        // 404/410: the browser or app no longer has this subscription.
+        if (e?.statusCode === 404 || e?.statusCode === 410) { db.pushSubs = (db.pushSubs ?? []).filter((x) => x.id !== s.id); save(); }
+        else console.warn('push failed', e?.statusCode ?? e);
+      });
+    }
+  },
   mode: LIVE ? 'live' : 'preview',
   smsConfigured: !!sms,
   emailConfigured: !!mail,
@@ -218,6 +232,7 @@ if (existsSync(dist)) {
 }
 
 await load();
+if (!db!.vapid) { const k = webpush.generateVAPIDKeys(); db!.vapid = { publicKey: k.publicKey, privateKey: k.privateKey }; save(); }
 
 // Fetch new Naver blog posts into 센터 소식 at start and every BLOG_SYNC_MINUTES (default 30; 0 turns it off).
 const BLOG_MIN = Number(process.env.BLOG_SYNC_MINUTES ?? 30);

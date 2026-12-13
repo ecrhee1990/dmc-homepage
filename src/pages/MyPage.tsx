@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import type { Certificate, Child, L10n, Notice, PublicMember } from '../../shared/types';
 import { RegionFields, regionValue } from '../components/RegionFields';
+import PushToggle from '../components/PushToggle';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, AppStatusBadge, CodeBox, Empty, Field, QrBox, useAction, useLoad } from '../components/ui';
@@ -76,13 +77,14 @@ export default function MyPage() {
           )}
         </section>
 
-        <section className="panel">
+        <section className="panel" id="alerts">
           <h2 className="h3">{t('my.notices')}</h2>
+          <PushToggle kind="news" label={t('push.news')} hint={t('push.newsHint')} />
           {data.notices.length === 0 ? <Empty>{t('my.noNotices')}</Empty> : (
             <ul className="notices">
               {data.notices.map((n) => (
                 <li key={n.id} className={n.read ? '' : 'unread'}>
-                  <time>{fmtDate(n.createdAt)}</time> {pick(n.message, lang)}
+                  <time>{fmtDate(n.createdAt)}</time> {n.url ? <Link to={path(n.url)}>{pick(n.message, lang)}</Link> : pick(n.message, lang)}
                 </li>
               ))}
             </ul>

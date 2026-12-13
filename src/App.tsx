@@ -118,6 +118,23 @@ const NAV = [
   ['/contact', 'nav.contact'],
 ] as const;
 
+/** Header bell: unread notices (application news, staff alerts, new notices and programs). */
+function Bell() {
+  const { path, t: tr, me } = useApp();
+  const loc = useLocation();
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!me || IS_ARTIFACT) return;
+    call<{ unread: number }>('myAlerts').then((r) => setN(r.unread)).catch(() => undefined);
+  }, [me, loc.pathname]);
+  return (
+    <Link to={`${path('/mypage')}#alerts`} className="bell" aria-label={`${tr('alerts.bell')}${n ? ` ${n}` : ''}`}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
+      {n > 0 && <span className="bell-n">{n > 99 ? '99+' : n}</span>}
+    </Link>
+  );
+}
+
 export function NavIcon({ name }: { name: string }) {
   const common = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   switch (name) {
@@ -186,6 +203,7 @@ function Layout({ children }: { children: ReactNode }) {
             <span aria-hidden>|</span>
             <Link to={switchTo('zh')} className={lang === 'zh' ? 'on' : ''} hrefLang="zh-Hans" aria-current={lang === 'zh'}>中文</Link>
           </div>
+          {me && <Bell />}
           {me ? (
             <details className="acct" key={loc.pathname}>
               <summary className="acct-pill mine" aria-label={tr('nav.mypage')}>
