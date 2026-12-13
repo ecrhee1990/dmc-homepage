@@ -15,6 +15,7 @@ import Counsel from './pages/Counsel';
 import { Login, Signup, FindAccount } from './pages/Auth';
 import MyPage from './pages/MyPage';
 import CertificateView from './pages/Certificate';
+import InstallApp from './components/InstallApp';
 import Admin from './admin/Admin';
 import emblemUrl from './assets/logo-emblem.webp';
 import fullLogoUrl from './assets/logo-full.webp';
@@ -56,6 +57,9 @@ function Shell({ site, me, meLoaded, setMe, refreshSite }: Omit<AppState, 'lang'
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'ko';
     try { localStorage.setItem('dmc-lang', lang); } catch { /* ignore */ }
+    // Installing from a Chinese page gives the Chinese-named app that opens in Chinese.
+    document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/manifest-${lang}.webmanifest`);
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', lang === 'zh' ? '多文化幸福中心' : '다문화행복센터');
   }, [lang]);
   const loc = useLocation();
   useEffect(() => {
@@ -214,6 +218,7 @@ function Layout({ children }: { children: ReactNode }) {
         ))}
       </nav>
       <main id="main">{site ? children : <p className="band">{tr('loading')}</p>}</main>
+      {!IS_ARTIFACT && <InstallApp />}
       <footer className="foot no-print">
         <div className="foot-in">
           <div className="foot-brand">

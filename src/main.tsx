@@ -18,3 +18,8 @@ new MutationObserver(() => {
     c.dataset.l = c.closest('table')?.rows[0]?.cells[i]?.textContent ?? '';
   }
 }).observe(document.body, { childList: true, subtree: true });
+
+// App mode: lets phones install the homepage (home-screen icon) and shows a page when offline.
+if (!__ARTIFACT__ && import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => undefined); });
+}

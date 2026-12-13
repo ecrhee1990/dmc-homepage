@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "다문화행복센터",
+  "short_name": "다문화행복센터",
+  "description": "안산 원곡동 다문화행복센터. 프로그램 신청, 센터 소식, 마이페이지.",
+  "lang": "ko",
+  "start_url": "/ko?app=1",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fffdf9",
+  "theme_color": "#0b5753",
+  "categories": ["education", "social"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "프로그램", "url": "/ko/programs", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "마이페이지", "url": "/ko/mypage", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

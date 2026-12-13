@@ -204,7 +204,11 @@ if (existsSync(dist)) {
   const indexHtml = readFileSync(path.join(dist, 'index.html'), 'utf8');
   app.get('/', (_req, res) => res.redirect(301, '/ko'));
   // Hashed bundles never change; pages must always be checked so a new deploy shows at once.
-  app.use(express.static(dist, { index: false, setHeaders: (res, file) => { if (/[\\/]assets[\\/]/.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); } }));
+  app.use(express.static(dist, { index: false, setHeaders: (res, file) => {
+    if (/[\\/]assets[\\/]/.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    // App mode files: always checked, so phones pick up a new version right after a deploy.
+    else if (/(sw\.js|\.webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache');
+  } }));
   app.get(/^\/(?!api\/|uploads\/).*/, (req, res) => {
     const s = db.settings;
     const { html, status } = renderPage(indexHtml, db, req.path, originOf(req), { google: s.googleVerify, naver: s.naverVerify });

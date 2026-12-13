@@ -96,6 +96,8 @@ export function renderPage(html: string, db: DB, pathname: string, origin: strin
   for (const c of (verify.google ?? '').split(' ').filter(Boolean)) head.push(`<meta name="google-site-verification" content="${esc(c)}" />`);
   for (const c of (verify.naver ?? '').split(' ').filter(Boolean)) head.push(`<meta name="naver-site-verification" content="${esc(c)}" />`);
   let out = html.replace('<html lang="ko">', `<html lang="${lang === 'zh' ? 'zh-Hans' : 'ko'}">`);
+  // Installed app: Chinese pages install the Chinese-named app that opens in Chinese.
+  if (lang === 'zh') out = out.replace('/manifest-ko.webmanifest', '/manifest-zh.webmanifest').replace('content="다문화행복센터" />', 'content="多文化幸福中心" />');
   if (info) out = out.replace(/<title>[\s\S]*?<\/title>/, '').replace(/<meta name="description"[^>]*>/, '');
   out = out.replace('</head>', `${head.join('\n    ')}\n  </head>`);
   if (info) out = out.replace('<div id="root"></div>', `<div id="root">${info.body}</div>`);
