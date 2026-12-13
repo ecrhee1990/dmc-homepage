@@ -660,3 +660,8 @@ div.narrow { max-width: 760px; }
 .pcard-img.ph { display: grid; place-items: center; }
 .pcard-img.ph img { width: 72px; height: 72px; opacity: .35; filter: grayscale(.3); }
 @media (min-width: 900px) { .cards.single .pcard.has-img .pcard-more { margin-bottom: 20px; } }
+/* Posters fill the card: the top of the poster (title, class times) stays in view */
+.pcard-img.is-poster .bg { display: none; }
+.pcard-img.is-poster .fg { object-fit: cover; object-position: center top; }
+.pcard-img.is-poster { height: 300px; }
+@media (min-width: 900px) { .cards.single .pcard-img.is-poster { height: auto; } }
