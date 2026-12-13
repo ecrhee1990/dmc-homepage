@@ -665,3 +665,9 @@ div.narrow { max-width: 760px; }
 .pcard-img.is-poster .fg { object-fit: cover; object-position: center top; }
 .pcard-img.is-poster { height: 300px; }
 @media (min-width: 900px) { .cards.single .pcard-img.is-poster { height: auto; } }
+/* Card picture box is always 4:3 (recommended card image: 1200 x 900 px) */
+.pcard-img, .pcard-img.is-poster { height: auto; aspect-ratio: 4 / 3; }
+@media (min-width: 900px) {
+  .cards.single .pcard.has-img { grid-template-columns: 400px minmax(0, 1fr) minmax(0, 1.2fr); }
+  .cards.single .pcard-img, .cards.single .pcard-img.is-poster { min-height: 0; height: auto; aspect-ratio: 4 / 3; align-self: start; }
+}
