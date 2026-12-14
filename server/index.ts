@@ -31,17 +31,20 @@ const mail = emailSender();
 
 const env: Env = {
   // Push messages to phones and browsers (Web Push). Keys are made once and kept in the data file.
-  sendPush(subs, payload) {
-    if (!db.vapid) return;
+  async sendPush(subs, payload) {
+    if (!db.vapid) return { ok: 0, failed: ['no keys'] };
     const opts = { vapidDetails: { subject: `${(process.env.SITE_URL || 'https://happymc.kr').replace(/\/$/, '')}/ko/contact`, publicKey: db.vapid.publicKey, privateKey: db.vapid.privateKey }, TTL: 24 * 3600 };
     const body = JSON.stringify(payload);
-    for (const s of subs) {
-      webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body, opts).catch((e: { statusCode?: number }) => {
-        // 404/410: the browser or app no longer has this subscription.
-        if (e?.statusCode === 404 || e?.statusCode === 410) { db.pushSubs = (db.pushSubs ?? []).filter((x) => x.id !== s.id); save(); }
-        else console.warn('push failed', e?.statusCode ?? e);
-      });
-    }
+    const failed: string[] = [];
+    let ok = 0;
+    await Promise.all(subs.map((s) => webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body, opts).then(() => { ok += 1; }).catch((e: { statusCode?: number; body?: string; message?: string }) => {
+      const host = (() => { try { return new URL(s.endpoint).hostname; } catch { return '?'; } })();
+      failed.push(`${host} ${e?.statusCode ?? ''} ${String(e?.body ?? e?.message ?? '').slice(0, 120)}`.trim());
+      // 404/410: the browser or app no longer has this subscription.
+      if (e?.statusCode === 404 || e?.statusCode === 410) { db.pushSubs = (db.pushSubs ?? []).filter((x) => x.id !== s.id); save(); }
+      console.warn('push failed', host, e?.statusCode ?? e);
+    })));
+    return { ok, failed };
   },
   mode: LIVE ? 'live' : 'preview',
   smsConfigured: !!sms,

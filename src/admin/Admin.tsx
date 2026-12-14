@@ -48,6 +48,7 @@ export default function Admin() {
       <details className="panel staff-push">
         <summary><b>알림 설정</b> <span className="muted small">새 회원 가입·프로그램 신청이 들어오면 알려 드려요</span></summary>
         <PushToggle kind="staff" label="이 휴대폰·컴퓨터에서 관리자 알림 받기" hint="새 가입자, 새 신청이 생기면 바로 알림이 와요." />
+        <PushCheck />
         <p className="muted small">알림은 위쪽 종 모양(🔔)과 마이페이지 ‘알림’에도 쌓여요. 휴대폰마다, 컴퓨터마다 따로 켜야 해요. 아이폰은 홈페이지를 홈 화면에 추가한 앱에서 켜 주세요.</p>
       </details>
       <nav className="scroll chips tabs admin-tabs">
@@ -238,5 +239,28 @@ function Completion() {
       <h2 className="h3" style={{ marginTop: 32 }}>발급한 수료증 전체</h2>
       <AdminCertificates key={v} onChanged={() => setW((x) => x + 1)} />
     </>
+  );
+}
+
+/** Shows how many devices get staff alerts and sends a test alert to this admin's devices. */
+function PushCheck() {
+  const { data, reload } = useLoad<{ ready: boolean; mine: number; staff: number; news: number }>('pushDiag');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!data) return null;
+  const test = async () => {
+    setBusy(true); setMsg('');
+    try {
+      const r = await call<{ devices: number; ok: number; failed: string[] }>('pushTest');
+      setMsg(!r.devices ? '이 계정으로 관리자 알림을 켠 기기가 아직 없어요. 위 체크를 먼저 켜 주세요.' : `기기 ${r.devices}대 중 ${r.ok}대로 보냈어요.${r.failed.length ? ` 실패: ${r.failed.join(' / ')}` : ' 몇 초 안에 알림이 오는지 확인해 주세요.'}`);
+    } catch { setMsg('보내지 못했어요. 잠시 후 다시 눌러 주세요.'); }
+    setBusy(false); reload();
+  };
+  return (
+    <div className="row wrap" style={{ alignItems: 'center' }}>
+      <span className="muted small">관리자 알림을 켠 기기: 내 계정 {data.mine}대 · 관리자 전체 {data.staff}대 · 소식 알림 회원 기기 {data.news}대{!data.ready && ' · 서버 알림 준비 안 됨'}</span>
+      <button type="button" className="btn ghost" disabled={busy} onClick={test}>테스트 알림 보내기</button>
+      {msg && <p className="small" style={{ flexBasis: '100%' }}>{msg}</p>}
+    </div>
   );
 }

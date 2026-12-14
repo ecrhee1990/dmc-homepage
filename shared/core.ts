@@ -36,7 +36,7 @@ export interface Env {
   fetchImage?(url: string): Promise<string>;
   now(): number;
   /** Send a push message to these subscriptions (server only). Gone subscriptions are removed by the server. */
-  sendPush?(subs: PushSub[], payload: { title: string; body: string; url: string; tag?: string }): void;
+  sendPush?(subs: PushSub[], payload: { title: string; body: string; url: string; tag?: string }): Promise<{ ok: number; failed: string[] }>;
 }
 
 export class AppError extends Error {
@@ -200,7 +200,7 @@ function announcePost(c: Ctx, p: Post) {
 
 function pushTo(c: Ctx, pick: (s: PushSub) => boolean, payload: { title: string; body: string; url: string; tag?: string }) {
   const subs = (c.db.pushSubs ?? []).filter(pick);
-  if (subs.length && c.env.sendPush) c.env.sendPush(subs, payload);
+  if (subs.length && c.env.sendPush) c.env.sendPush(subs, payload).catch(() => undefined);
 }
 
 const isStaff = (m?: Member | null) => !!m && (m.role === 'staff' || m.role === 'super');
@@ -760,6 +760,30 @@ export const handlers: Record<string, Handler> = {
     fn: ({ db }, a) => {
       const s = (db.pushSubs ?? []).find((x) => x.endpoint === a.endpoint);
       return s ? { news: s.news, staff: s.staff } : null;
+    },
+  },
+  // Staff: how many devices get alerts, and a test message to this admin's own devices.
+  pushDiag: {
+    level: 'staff',
+    fn: ({ db, actor, env }) => {
+      const subs = db.pushSubs ?? [];
+      const staffIds = new Set(db.members.filter(isStaff).map((m) => m.id));
+      return {
+        ready: !!db.vapid && !!env.sendPush,
+        mine: subs.filter((s) => s.staff && s.memberId === actor!.id).length,
+        staff: subs.filter((s) => s.staff && s.memberId && staffIds.has(s.memberId)).length,
+        news: subs.filter((s) => s.news).length,
+      };
+    },
+  },
+  pushTest: {
+    level: 'staff',
+    fn: async ({ db, actor, env }) => {
+      const subs = (db.pushSubs ?? []).filter((s) => s.staff && s.memberId === actor!.id);
+      if (!subs.length) return { devices: 0, ok: 0, failed: [] };
+      if (!env.sendPush) throw new AppError('push_unavailable');
+      const r = await env.sendPush(subs, { title: '다문화행복센터 관리자', body: '테스트 알림이에요. 이 알림이 보이면 관리자 알림이 잘 켜진 거예요.', url: '/ko/admin', tag: 'test' });
+      return { devices: subs.length, ...r };
     },
   },
   pushUnsubscribe: {

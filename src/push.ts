@@ -36,11 +36,13 @@ const b64ToBytes = (s: string) => {
 export async function setPush(prefs: Partial<PushPrefs>, lang: 'ko' | 'zh'): Promise<PushPrefs> {
   const blocked = pushSupport();
   if (blocked) throw new Error(blocked);
+  // Ask first, while the tap is still "fresh": iPhone ignores a permission request made after other waits.
+  if (Notification.permission === 'default' && (await Notification.requestPermission()) !== 'granted') throw new Error('denied');
   const reg = await registration();
   await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (!sub) {
-    if ((await Notification.requestPermission()) !== 'granted') throw new Error('denied');
+    if (Notification.permission !== 'granted') throw new Error('denied');
     const { key } = await call<{ key: string | null }>('pushKey');
     if (!key) throw new Error('unsupported');
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
