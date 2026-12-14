@@ -219,6 +219,9 @@ app.get('/robots.txt', (req, res) => res.type('text/plain').send(robotsTxt(origi
 app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(sitemapXml(db, originOf(req))));
 if (existsSync(dist)) {
   const indexHtml = readFileSync(path.join(dist, 'index.html'), 'utf8');
+  // Which build is live: open pages and installed apps compare it with their own and reload when it changed.
+  const build = /assets\/index-[^"']+\.js/.exec(indexHtml)?.[0] ?? '';
+  app.get('/api/build', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ build }); });
   app.get('/', (_req, res) => res.redirect(301, '/ko'));
   // Hashed bundles never change; pages must always be checked so a new deploy shows at once.
   app.use(express.static(dist, { index: false, setHeaders: (res, file) => {
