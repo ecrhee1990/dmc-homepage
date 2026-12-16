@@ -19,6 +19,8 @@ export default function Apply() {
   const [childId, setChildId] = useState('new');
   const [child, setChild] = useState({ name: '', birthYear: '', relation: '' });
   const [memo, setMemo] = useState('');
+  const [party, setParty] = useState({ adults: '1', kids: '0', kidsNote: '' });
+  const [result, setResult] = useState<{ status: string; amount: number; payInfo?: { ko: string; zh: string } } | null>(null);
   const [region, setRegion] = useState(regionValue());
   useEffect(() => { if (me?.region && !region.code) setRegion(regionValue(me.region)); }, [me]);
   const [cPrivacy, setCPrivacy] = useState(false);
@@ -45,6 +47,8 @@ export default function Apply() {
       <section className="band narrow">
         <h1 className="h2">{pick(p.title, lang)}</h1>
         <Alert kind={preview ? 'preview' : 'ok'}>{t(preview ? 'apply.donePreview' : 'apply.doneLive')}</Alert>
+        {result?.status === 'waitlist' && <Alert>{t('party.waitlisted')}</Alert>}
+        {result?.status !== 'waitlist' && result?.payInfo && <PayBox amount={result.amount} info={pick(result.payInfo, lang)} />}
         {p.id === 'online-korean' && <p>{t('apply.nextTrial')}</p>}
         {p.mode === 'online' && <p className="note">{t('apply.accessOnMy')}</p>}
         <QrBox src={qr} />
@@ -67,9 +71,9 @@ export default function Apply() {
     const participant =
       who === 'self' ? { kind: 'self' } : childId === 'new' ? { kind: 'newChild', ...child } : { kind: 'child', childId };
     const r = await run(() =>
-      call('apply', { programId: p.id, trackIds: tracks, participant, region, memo, consentPrivacy: cPrivacy, consentPhoto: cPhoto, consentGuardian: cGuardian }),
+      call('apply', { programId: p.id, trackIds: tracks, participant, region, memo, consentPrivacy: cPrivacy, consentPhoto: cPhoto, consentGuardian: cGuardian, party: p.groupApply ? { adults: Number(party.adults), kids: Number(party.kids), kidsNote: party.kidsNote } : undefined }),
     );
-    if (r) setDone(true);
+    if (r) { setResult(r as never); setDone(true); }
   };
   const year = new Date().getFullYear();
   return (
@@ -90,7 +94,28 @@ export default function Apply() {
           </fieldset>
         )}
 
-        <fieldset>
+        {p.groupApply && (
+          <fieldset>
+            <legend>{t('party.title')}</legend>
+            {p.seatsLeft === 0 && <Alert>{t('party.full')}</Alert>}
+            <div className="party-row">
+              <Field label={t('party.adults')}>
+                <select value={party.adults} onChange={(e) => setParty({ ...party, adults: e.target.value })}>{Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{t('party.people', { n })}</option>)}</select>
+              </Field>
+              <Field label={t('party.kids')}>
+                <select value={party.kids} onChange={(e) => setParty({ ...party, kids: e.target.value })}>{Array.from({ length: 11 }, (_, i) => i).map((n) => <option key={n} value={n}>{t('party.people', { n })}</option>)}</select>
+              </Field>
+            </div>
+            {Number(party.kids) > 0 && (
+              <Field label={t('party.kidsNote')}>
+                <input value={party.kidsNote} onChange={(e) => setParty({ ...party, kidsNote: e.target.value })} />
+              </Field>
+            )}
+            {!!p.feePerPerson && <p className="party-total">{t('party.total')}: <b>{t('party.won', { n: ((Number(party.adults) + Number(party.kids)) * p.feePerPerson).toLocaleString() })}</b> <small className="muted">({t('party.people', { n: Number(party.adults) + Number(party.kids) })} × {t('party.won', { n: p.feePerPerson.toLocaleString() })})</small></p>}
+          </fieldset>
+        )}
+
+        {!p.groupApply && (<fieldset>
           <legend>{t('apply.who')}</legend>
           {!p.guardianRequired && (
             <label className="check">
@@ -128,7 +153,7 @@ export default function Apply() {
               <Consent checked={cGuardian} onChange={setCGuardian} label={t('consent.guardian')} />
             </div>
           )}
-        </fieldset>
+        </fieldset>)}
 
         <RegionFields value={region} onChange={setRegion} />
 
@@ -144,5 +169,17 @@ export default function Apply() {
         {preview && <p className="muted small">{t('preview')}</p>}
       </form>
     </section>
+  );
+}
+
+/** Where and how much to pay for a group sign-up. */
+export function PayBox({ amount, info, paid }: { amount: number; info: string; paid?: boolean }) {
+  const { t } = useApp();
+  return (
+    <div className="paybox">
+      {amount > 0 && <p className="party-total">{t('party.total')}: <b>{t('party.won', { n: amount.toLocaleString() })}</b>{paid !== undefined && <span className={`badge ${paid ? 'st-approved' : 'st-pending'}`}>{t(paid ? 'party.paid' : 'party.unpaid')}</span>}</p>}
+      {!paid && <p className="small">{t('party.payNow')}</p>}
+      <p className="pre">{info}</p>
+    </div>
   );
 }

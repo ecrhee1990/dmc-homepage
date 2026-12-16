@@ -34,9 +34,10 @@ if (!__ARTIFACT__ && import.meta.env.PROD) {
     last = Date.now();
     try {
       const r = await fetch('/api/build', { cache: 'no-store' }).then((x) => x.json());
-      // Do not interrupt typing: only reload when no form field has focus.
+      // Never reload while something is being written: admin screens, editors and forms keep their unsaved text.
       const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-      if (r.build && r.build !== mine && !typing) location.reload();
+      const writing = location.pathname.includes('/admin') || !!document.querySelector('.editor, form');
+      if (r.build && r.build !== mine && !typing && !writing) location.reload();
     } catch { /* offline: try later */ }
   };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });

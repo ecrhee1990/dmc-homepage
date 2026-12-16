@@ -690,3 +690,19 @@ div.narrow { max-width: 760px; }
 @media (min-width: 1000px) and (max-width: 1099px) { .nav-main a { padding: 0 7px; font-size: 15px; } .logo-text b { font-size: 18px; } .logo-mark { width: 44px; } }
 @media (min-width: 1000px) { .nav .ni { display: none; } .nav-main a { padding: 0 12px; } }
 @media (min-width: 1000px) and (max-width: 1099px) { .nav-main a { padding: 0 7px; } }
+/* 지난 프로그램 */
+.past-progs { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); }
+.past-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.past-list a { display: flex; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); text-decoration: none; color: var(--ink); opacity: .85; }
+.past-list a:hover { opacity: 1; }
+.past-list img, .past-ph { width: 80px; height: 60px; object-fit: cover; border-radius: 8px; flex: none; background: var(--tint); filter: grayscale(.35); }
+.past-list b { display: block; font-size: 15.5px; }
+.past-list small { color: var(--muted); font-size: 13.5px; }
+.paid { color: #1d7a3a; }
+.party-sum { background: #f3f7f2; border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.share { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid #e6e2da; }
+.share .btn { flex: 1 1 auto; }
+.share p { flex-basis: 100%; margin: 4px 0 0; }
+.share-msg { color: #1d7a3a; }
+.seats { font-weight: 600; margin: 0 0 10px; }
+.seats.full { color: #b3261e; font-weight: 500; }

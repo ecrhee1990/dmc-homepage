@@ -69,6 +69,14 @@ export interface Program {
   accessInfo?: L10n; // e.g. Zoom meeting number and password: shown only to people who applied
   wechatQr?: string; // WeChat group QR image: shown only to signed-in members on the apply page and to applicants
   wechatQrAt?: string; // when the QR image was uploaded (WeChat group QR codes expire after 7 days)
+  createdAt?: string; // when the program was first saved (newest is listed first)
+  updatedAt?: string; // last save; an editor that opened an older copy cannot overwrite it
+  groupApply?: boolean; // family/group sign-up: the applicant gives how many adults and children come
+  feePerPerson?: number; // won per person (0 or empty = free)
+  payInfo?: L10n; // bank account etc., shown to applicants after applying
+  capacity?: number; // places (families/groups); later applications go on the waiting list
+  seatsLeft?: number; // computed for visitors when capacity is set
+  past?: boolean; // computed for visitors: application deadline or last day has passed
   cardPhotoId?: string; // photo shown on the program list card (default: poster, then a photo of this program)
   poster?: string; // program poster image, shown on the public program page
   posterHash?: string; // server only: which import/program-poster file was last applied
@@ -98,6 +106,8 @@ export interface Application {
   statusNote?: string;
   consents: { privacyAt: string; photo: boolean; guardianAt?: string };
   region?: Region; // where the applicant lives
+  party?: { adults: number; kids: number; kidsNote: string }; // group sign-up: who comes
+  paidAt?: string; // staff confirmed the transfer
   createdAt: string;
   updatedAt: string;
 }

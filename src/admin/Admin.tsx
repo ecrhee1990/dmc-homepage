@@ -84,6 +84,7 @@ interface AdminApp {
   photoOk?: boolean;
   region?: { code: string; detail?: string };
   trackIds: string[];
+  party?: { adults: number; kids: number; kidsNote: string }; amount?: number; paidAt?: string;
   member: { id: string; name: string; nameZh?: string; username: string; phone: string; email?: string; wechatId?: string; koreanLevel?: string } | null;
 }
 
@@ -101,12 +102,13 @@ function Applications() {
   const programs = useLoad<Program[]>('adminPrograms').data ?? site!.programs;
   const prog = programs.find((p) => p.id === filter.programId);
   const download = () => {
-    const head = ['프로그램', '반', '참여자', '신청인', '중국어 이름', '아이디', '휴대전화', '이메일', '위챗 ID', '사는 지역', '한국어 수준', '상태', '신청일', '사진 게시', '남긴 말'];
+    const head = ['프로그램', '반', '참여자', '신청인', '중국어 이름', '아이디', '휴대전화', '이메일', '위챗 ID', '사는 지역', '한국어 수준', '상태', '신청일', '사진 게시', '남긴 말', '어른', '아이', '아이 나이', '금액(원)', '입금'];
     const name = ['신청자', prog?.title.ko, prog?.tracks.find((t) => t.id === filter.trackId)?.name.ko, filter.status && ST_KO[filter.status]].filter(Boolean).join('_').replace(/[\\/:*?"<>|\s]+/g, '');
     downloadCsv(name, [head, ...(data ?? []).map((a) => [
       a.programTitle.ko, a.trackNames.map((n) => n.ko).join(', '), a.participantName, a.member?.name, a.member?.nameZh, a.member?.username,
       a.member ? phoneFmt(a.member.phone) : '', a.member?.email, a.member?.wechatId, regionText(a.region), a.member?.koreanLevel ? LVL[a.member.koreanLevel] : '',
       ST_KO[a.status] ?? a.status, fmtDate(a.createdAt), a.photoOk ? '동의' : '비동의', a.memo,
+      a.party?.adults ?? '', a.party?.kids ?? '', a.party?.kidsNote ?? '', a.amount || '', a.party ? (a.paidAt ? '확인' : '미확인') : '',
     ])]);
   };
   const { run, busy, error } = useAction();
@@ -114,6 +116,11 @@ function Applications() {
   const setStatus = async (id: string, status: string) => {
     if (await run(() => call('setApplicationStatus', { id, status, note: notes[id] ?? '' }))) reload();
   };
+  const setPaid = async (id: string, paid: boolean) => {
+    if (await run(() => call('setPaid', { id, paid }))) reload();
+  };
+  const groups = (data ?? []).filter((a) => a.party && !['cancelled', 'rejected', 'waitlist'].includes(a.status));
+  const sum = groups.reduce((s, a) => ({ fam: s.fam + 1, ad: s.ad + a.party!.adults, kid: s.kid + a.party!.kids, won: s.won + (a.amount ?? 0), paid: s.paid + (a.paidAt ? 1 : 0) }), { fam: 0, ad: 0, kid: 0, won: 0, paid: 0 });
   return (
     <div>
       <div className="filters">
@@ -143,6 +150,7 @@ function Applications() {
           <button className="btn ghost" onClick={download}>이 명단 내려받기 (엑셀)</button>
         </div>
       )}
+      {sum.fam > 0 && <p className="party-sum">가족 신청 {sum.fam}가정 · 어른 {sum.ad}명 · 아이 {sum.kid}명 (모두 {sum.ad + sum.kid}명){sum.won > 0 && <> · 참가비 합계 {sum.won.toLocaleString()}원 · 입금 확인 {sum.paid}/{sum.fam}</>} <span className="muted small">(대기자·취소·반려 제외)</span></p>}
       {!data ? <p>불러오는 중…</p> : data.length === 0 ? <Empty>해당하는 신청이 없어요.</Empty> : (
         <ul className="admin-list">
           {data.map((a) => (
@@ -158,6 +166,8 @@ function Applications() {
                 <dt>연락처</dt><dd>{a.member ? phoneFmt(a.member.phone) : ''}{a.member?.wechatId ? ` · 위챗 ${a.member.wechatId}` : ''}</dd>
                 {a.member?.koreanLevel && (<><dt>한국어</dt><dd>{LVL[a.member.koreanLevel]}</dd></>)}
                 <dt>신청일</dt><dd>{fmtDate(a.createdAt)} · 사진 게시 {a.photoOk ? '동의' : <b className="no-photo">비동의</b>}</dd>
+                {a.party && (<><dt>참석 인원</dt><dd>어른 {a.party.adults}명 · 아이 {a.party.kids}명{a.party.kidsNote ? ` (${a.party.kidsNote})` : ''} · 모두 {a.party.adults + a.party.kids}명</dd></>)}
+                {a.party && !!a.amount && (<><dt>참가비</dt><dd>{a.amount.toLocaleString()}원 · {a.paidAt ? <b className="paid">입금 확인 ({fmtDate(a.paidAt)})</b> : <b className="no-photo">입금 확인 전</b>} <button className="btn ghost small" disabled={busy} onClick={() => setPaid(a.id, !a.paidAt)}>{a.paidAt ? '입금 확인 취소' : '입금 확인'}</button></dd></>)}
                 {a.memo && (<><dt>남긴 말</dt><dd>{a.memo}</dd></>)}
                 {a.statusNote && (<><dt>안내</dt><dd>{a.statusNote}</dd></>)}
               </dl>

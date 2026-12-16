@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../App';
 import { Alert, PhotoFigure, StatusBadge, photoSrc } from '../components/ui';
+import ShareButtons from '../components/Share';
 import { fmtDate, periodText, pick } from '../i18n';
 
 export default function ProgramDetail() {
@@ -31,7 +32,7 @@ export default function ProgramDetail() {
       </div>
       <div className="detail-grid">
         <div className="detail-main">
-          <p className="lead">{pick(p.description, lang)}</p>
+          <p className="lead pre">{pick(p.description, lang)}</p>
           {p.poster && (
             <a className="poster" href={photoSrc(p.poster)} target="_blank" rel="noopener noreferrer" aria-label={t('prog.posterOpen')}>
               <img src={photoSrc(p.poster)} alt={`${pick(p.title, lang)} ${t('prog.poster')}`} />
@@ -75,6 +76,7 @@ export default function ProgramDetail() {
                   ))}
                 </fieldset>
               )}
+              {p.seatsLeft !== undefined && <p className={`seats ${p.seatsLeft === 0 ? 'full' : ''}`}>{p.seatsLeft > 0 ? t('party.seatsLeft', { n: p.seatsLeft }) : t('party.full')}</p>}
               <button className="btn big full" disabled={choices.length > 0 && !choice} onClick={start}>{applyLabel}</button>
               {!me && <p className="muted small">{t('login.toContinue')}</p>}
             </>
@@ -86,6 +88,7 @@ export default function ProgramDetail() {
               </>
             ) : <p className="muted">{p.status === 'closed' ? t('prog.closedNote') : p.status === 'soon' && p.recruitStart ? t('prog.soonNote').replace('{d}', fmtDate(p.recruitStart)) : p.status === 'ended' ? t('prog.endedNote') : t('prog.noApply')}</p>
           )}
+          <ShareButtons title={pick(p.title, lang)} text={pick(p.summary, lang)} />
         </aside>
       </div>
       {photos.length > 0 && (

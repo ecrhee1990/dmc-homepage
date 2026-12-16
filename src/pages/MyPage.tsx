@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import type { Certificate, Child, L10n, Notice, PublicMember } from '../../shared/types';
 import { RegionFields, regionValue } from '../components/RegionFields';
 import PushToggle from '../components/PushToggle';
+import { PayBox } from './Apply';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, AppStatusBadge, CodeBox, Empty, Field, QrBox, useAction, useLoad } from '../components/ui';
@@ -14,6 +15,7 @@ interface AppRow {
   id: string; programId: string; status: string; statusNote?: string; createdAt: string;
   programTitle: L10n; trackNames: L10n[]; participantName: string; participant: { kind: string };
   attended: number; sessionsHeld: number; certificateId?: string;
+  party?: { adults: number; kids: number; kidsNote: string }; amount?: number; payInfo?: L10n; paidAt?: string;
 }
 interface MyData {
   member: PublicMember; applications: AppRow[]; history: { date: string; programTitle?: L10n; participantName: string }[];
@@ -56,6 +58,7 @@ export default function MyPage() {
                   <dl className="meta">
                     {a.trackNames.length > 0 && (<><dt>{t('my.class')}</dt><dd>{a.trackNames.map((n) => pick(n, lang)).join(', ')}</dd></>)}
                     <dt>{t('my.participant')}</dt><dd>{a.participantName}{a.participant.kind === 'child' ? ` (${t('apply.child')})` : ''}</dd>
+                    {a.party && (<><dt>{t('party.title')}</dt><dd>{t('party.adults')} {t('party.people', { n: a.party.adults })} · {t('party.kids')} {t('party.people', { n: a.party.kids })}{a.party.kidsNote ? ` (${a.party.kidsNote})` : ''}</dd></>)}
                     <dt>{t('my.appliedAt')}</dt><dd>{fmtDate(a.createdAt)}</dd>
                     {a.sessionsHeld > 0 && (<><dt>{t('my.history')}</dt><dd>{t('my.attended', { a: a.attended, b: a.sessionsHeld })}</dd></>)}
                   </dl>
@@ -63,6 +66,7 @@ export default function MyPage() {
                   {a.accessInfo && pick(a.accessInfo, lang) && (
                     <div className="access-info"><b>{t('my.access')}</b><p className="pre">{pick(a.accessInfo, lang)}</p></div>
                   )}
+                  {a.payInfo && <PayBox amount={a.amount ?? 0} info={pick(a.payInfo, lang)} paid={!!a.paidAt} />}
                   <QrBox src={a.wechatQr} />
                   {a.programId === 'online-korean' && ['pending', 'approved'].includes(a.status) && <p className="note">{t('apply.nextTrial')}</p>}
                   <div className="row">

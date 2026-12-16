@@ -372,6 +372,25 @@ function publishPhotosOnce() {
   console.log('photos published:', changed.map((p) => p.id).join(',') || 'none');
 }
 queue = queue.then(() => publishPhotosOnce());
+
+// One-time program text updates from import/program-updates.json:
+// [{ "key": "...", "titleIncludes": "...", "set": { ...program fields } }]. Applied once per key, only when a program matches.
+function updateProgramsOnce() {
+  const file = path.join(ROOT, 'import', 'program-updates.json');
+  if (!existsSync(file)) return;
+  const list = JSON.parse(readFileSync(file, 'utf8')) as { key: string; titleIncludes: string; set: Record<string, unknown> }[];
+  const done = (db.settings.appliedImports ??= []);
+  for (const u of list) {
+    if (!u.key || done.includes(u.key)) continue;
+    const p = db.programs.filter((x) => x.title.ko.includes(u.titleIncludes)).sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0];
+    if (!p) { console.log('program update waiting (no match):', u.key); continue; }
+    Object.assign(p, u.set, { updatedAt: new Date().toISOString() });
+    done.push(u.key);
+    save();
+    console.log('program updated:', u.key, p.id);
+  }
+}
+queue = queue.then(() => updateProgramsOnce());
 if (BLOG_MIN > 0) {
   setTimeout(blogSync, 5_000);
   setInterval(blogSync, BLOG_MIN * 60_000).unref();

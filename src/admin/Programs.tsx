@@ -112,7 +112,7 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
   const [posterRemove, setPosterRemove] = useState(false);
   const posterShown = posterData ?? (posterRemove ? null : p.poster ?? null);
   const save = async () => {
-    if (await run(() => call('saveProgram', { ...p, existingId: program?.id, wechatQrDataUrl: qrData ?? undefined, wechatQrRemove: qrRemove && !qrData, posterDataUrl: posterData ?? undefined, posterRemove: posterRemove && !posterData, announce }))) onDone();
+    if (await run(() => call('saveProgram', { ...p, existingId: program?.id, baseUpdatedAt: program?.updatedAt, wechatQrDataUrl: qrData ?? undefined, wechatQrRemove: qrRemove && !qrData, posterDataUrl: posterData ?? undefined, posterRemove: posterRemove && !posterData, announce }))) onDone();
   };
   const qrShown = qrData ?? (qrRemove ? null : p.wechatQr ?? null);
   const qrDays = p.wechatQrAt && !qrData ? Math.floor((Date.now() - new Date(p.wechatQrAt).getTime()) / 86_400_000) : null;
@@ -191,6 +191,15 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
       <L10nInput label="장소 (온라인 접속 비밀번호는 적지 마세요)" value={p.place} onChange={set('place')} />
       <L10nInput label="비용" value={p.cost} onChange={set('cost')} />
       <L10nInput label="신청 방법" value={p.howToApply} onChange={set('howToApply')} area />
+      <fieldset className="l10n">
+        <legend>가족 단위 신청·참가비</legend>
+        <label className="check"><input type="checkbox" checked={!!p.groupApply} onChange={(e) => setP({ ...p, groupApply: e.target.checked })} /> 가족 단위로 신청받기 (신청할 때 어른·아이 인원 수를 적게 해요)</label>
+        <div className="form two">
+          <label className="field"><span className="field-l">1인 참가비 (원, 무료면 비워 두기)</span><input type="number" min={0} value={p.feePerPerson ?? ''} onChange={(e) => setP({ ...p, feePerPerson: e.target.value ? Number(e.target.value) : undefined })} /></label>
+          <label className="field"><span className="field-l">정원 (가정·명 수, 넘으면 대기자로 받아요)</span><input type="number" min={0} value={p.capacity ?? ''} onChange={(e) => setP({ ...p, capacity: e.target.value ? Number(e.target.value) : undefined })} /></label>
+        </div>
+      </fieldset>
+      <L10nInput label="입금 안내 (신청한 사람에게만 보여요: 은행·계좌번호·예금주 등)" value={p.payInfo ?? { ko: '', zh: '' }} onChange={set('payInfo')} area />
       <L10nInput label="신청자에게만 보이는 참여 정보 (Zoom 회의번호·비밀번호 등)" value={p.accessInfo ?? { ko: '', zh: '' }} onChange={set('accessInfo')} area />
       <p className="muted small">이 내용은 공개 화면에 나오지 않아요. 신청한 회원(대기 중·승인)의 마이페이지와 신청 완료 화면에만 보여요.</p>
       <fieldset className="l10n">

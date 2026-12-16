@@ -233,6 +233,11 @@ const STATUS_TEXT: Record<AppStatus, L10n> = {
   completed: { ko: '수료', zh: '已结业' },
 };
 
+/** Applications that hold a place (not cancelled, rejected or on the waiting list). */
+function liveCount(db: DB, programId: string) {
+  return db.applications.filter((x) => x.programId === programId && ['pending', 'approved', 'completed'].includes(x.status)).length;
+}
+
 function appView(db: DB, a: Application) {
   const p = db.programs.find((x) => x.id === a.programId);
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10); // Korea date
@@ -252,6 +257,8 @@ function appView(db: DB, a: Application) {
     sessionsHeld: sessions.length,
     certificateId: db.certificates.find((x) => x.applicationId === a.id)?.id,
     accessInfo: ['pending', 'approved'].includes(a.status) ? p?.accessInfo : undefined,
+    amount: a.party && p?.feePerPerson ? (a.party.adults + a.party.kids) * p.feePerPerson : 0,
+    payInfo: a.party && ['pending', 'approved'].includes(a.status) ? p?.payInfo : undefined,
     wechatQr: ['pending', 'approved'].includes(a.status) ? p?.wechatQr : undefined,
     photoOk,
   };
@@ -307,6 +314,16 @@ export function effectiveStatus(p: Program, today: string): ProgramStatus {
   return p.status;
 }
 
+/** Past program: its last day or its application deadline is over (shown under 지난 프로그램). */
+export function isPastProgram(p: Program, today: string) {
+  return !!((p.runEnd && today > p.runEnd) || (p.recruitEnd && today > p.recruitEnd));
+}
+
+/** Newest registered first; programs from before this was recorded follow in their set order. */
+export function sortPrograms<T extends Program>(list: T[]): T[] {
+  return list.slice().sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || a.order - b.order);
+}
+
 function cleanProgram(a: any, existing?: Program): Program {
   const status = ['hidden', 'intro', 'recruiting', 'ongoing', 'closed'].includes(a.status) ? a.status : 'intro';
   const category = ['korean', 'family', 'senior', 'exchange'].includes(a.category) ? a.category : 'korean';
@@ -348,6 +365,10 @@ function cleanProgram(a: any, existing?: Program): Program {
         }))
       : [],
     guardianRequired: !!a.guardianRequired,
+    groupApply: a.groupApply ? true : undefined,
+    feePerPerson: Number(a.feePerPerson) > 0 ? Math.min(10_000_000, Math.round(Number(a.feePerPerson))) : undefined,
+    payInfo: a.payInfo?.ko || a.payInfo?.zh ? l10n(a.payInfo, 1000) : undefined,
+    capacity: Number(a.capacity) > 0 ? Math.min(100_000, Math.round(Number(a.capacity))) : undefined,
     minAge: a.minAge ? Number(a.minAge) : undefined,
     maxAge: a.maxAge ? Number(a.maxAge) : undefined,
   };
@@ -395,7 +416,7 @@ export const handlers: Record<string, Handler> = {
       emailConfigured: env.emailConfigured,
       settings: siteSettings(db.settings),
       // accessInfo (Zoom number, password) never goes out with public data.
-      programs: db.programs.filter((p) => p.status !== 'hidden').sort((a, b) => a.order - b.order).map(({ accessInfo: _ai, wechatQr: _qr, wechatQrAt: _qa, wechatQrHash: _qh, posterHash: _ph, ...rest }) => ({ ...rest, status: effectiveStatus(rest as Program, koreaDate(env.now())) })),
+      programs: sortPrograms(db.programs.filter((p) => p.status !== 'hidden')).map(({ accessInfo: _ai, wechatQr: _qr, wechatQrAt: _qa, wechatQrHash: _qh, posterHash: _ph, payInfo: _pi, ...rest }) => ({ ...rest, status: effectiveStatus(rest as Program, koreaDate(env.now())), past: isPastProgram(rest as Program, koreaDate(env.now())), seatsLeft: rest.capacity ? Math.max(0, rest.capacity - liveCount(db, rest.id)) : undefined })),
       posts: db.posts.filter((p) => p.published).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       photos: db.photos.filter((p) => p.public).sort((a, b) => a.order - b.order),
     }),
@@ -649,7 +670,15 @@ export const handlers: Record<string, Handler> = {
         if (!trackIds.length || trackIds.some((t) => !p.tracks.some((x) => x.id === t))) throw new AppError('track_required');
       }
       let participant: Application['participant'] = { kind: 'self' };
-      if (a.participant?.kind === 'child' || a.participant?.kind === 'newChild' || p.guardianRequired) {
+      // Group sign-up (e.g. family party): one application per family with the number of people.
+      let party: Application['party'];
+      if (p.groupApply) {
+        const adults = Math.floor(Number(a.party?.adults));
+        const kids = Math.floor(Number(a.party?.kids ?? 0));
+        if (!(adults >= 1 && adults <= 20) || !(kids >= 0 && kids <= 20)) throw new AppError('party_required');
+        party = { adults, kids, kidsNote: str(a.party?.kidsNote, 200) };
+        if (kids > 0 && !party.kidsNote) throw new AppError('party_kids_required');
+      } else if (a.participant?.kind === 'child' || a.participant?.kind === 'newChild' || p.guardianRequired) {
         if (!a.consentGuardian) throw new AppError('guardian_consent_required');
         let child: Child | undefined;
         if (a.participant?.kind === 'child') {
@@ -676,14 +705,14 @@ export const handlers: Record<string, Handler> = {
       const t = iso(env);
       const app: Application = {
         id: env.randomId(), programId: p.id, memberId: actor!.id, participant, trackIds,
-        memo: str(a.memo, 1000), status: 'pending',
+        memo: str(a.memo, 1000), status: p.capacity && liveCount(db, p.id) >= p.capacity ? 'waitlist' : 'pending', party,
         consents: { privacyAt: t, photo: !!a.consentPhoto, guardianAt: participant.kind === 'child' ? t : undefined },
         region,
         createdAt: t, updatedAt: t,
       };
       actor!.region = region;
       db.applications.push(app);
-      alertStaff(c, { ko: `새 신청: ${p.title.ko} · ${participantName(db, app)}${trackIds.length ? ` (${trackIds.map((id: string) => p.tracks.find((t) => t.id === id)?.name.ko ?? '').filter(Boolean).join(', ')})` : ''}`, zh: '' }, `/admin?program=${p.id}`, 'apply');
+      alertStaff(c, { ko: `새 신청${app.status === 'waitlist' ? '(대기)' : ''}: ${p.title.ko} · ${participantName(db, app)}${party ? ` · 어른 ${party.adults}·아이 ${party.kids}` : ''}${trackIds.length ? ` (${trackIds.map((id: string) => p.tracks.find((t) => t.id === id)?.name.ko ?? '').filter(Boolean).join(', ')})` : ''}`, zh: '' }, `/admin?program=${p.id}`, 'apply');
       if (p.category === 'korean' && !actor!.tags.includes('korean_student')) actor!.tags.push('korean_student');
       if (participant.kind === 'child' && !actor!.tags.includes('parent')) actor!.tags.push('parent');
       return appView(db, app);
@@ -842,7 +871,7 @@ export const handlers: Record<string, Handler> = {
   },
   adminPrograms: {
     level: 'staff',
-    fn: ({ db }) => db.programs.slice().sort((a, b) => a.order - b.order).map((p) => {
+    fn: ({ db }) => sortPrograms(db.programs).map((p) => {
       // 신청자 수: 상태별, 그리고 반별 (접수·승인·대기 중인 신청만)
       const apps = db.applications.filter((x) => x.programId === p.id);
       const n = (s: string) => apps.filter((x) => x.status === s).length;
@@ -858,8 +887,12 @@ export const handlers: Record<string, Handler> = {
       const { db, env } = c;
       const existing = a.existingId ? db.programs.find((p) => p.id === a.existingId) : undefined;
       if (!existing && db.programs.some((p) => p.id === a.id)) throw new AppError('id_taken', 409);
+      // Someone else saved this program after this editor was opened: do not silently overwrite their changes.
+      if (existing?.updatedAt && a.baseUpdatedAt !== existing.updatedAt) throw new AppError('edited_elsewhere', 409);
       const p = cleanProgram(a, existing);
       if (!p.title.ko) throw new AppError('required_missing');
+      p.createdAt = existing?.createdAt ?? (existing ? undefined : iso(env));
+      p.updatedAt = iso(env);
       if (typeof a.posterDataUrl === 'string' && a.posterDataUrl.startsWith('data:image/')) {
         if (a.posterDataUrl.length > 15_000_000) throw new AppError('file_too_large', 413);
         p.poster = await env.saveUpload(a.posterDataUrl);
@@ -882,13 +915,25 @@ export const handlers: Record<string, Handler> = {
       return { wechatQr: p?.wechatQr ?? null };
     },
   },
+  // Staff: mark a group sign-up as paid (transfer checked) or not.
+  setPaid: {
+    level: 'staff',
+    write: true,
+    fn: ({ db, env }, a) => {
+      const app = need(db.applications.find((x) => x.id === a.id));
+      app.paidAt = a.paid ? iso(env) : undefined;
+      app.updatedAt = iso(env);
+      return { paidAt: app.paidAt ?? null };
+    },
+  },
   setProgramStatus: {
     level: 'staff',
     write: true,
-    fn: ({ db }, a) => {
+    fn: ({ db, env }, a) => {
       const p = need(db.programs.find((x) => x.id === a.id));
       if (!['hidden', 'intro', 'recruiting', 'ongoing', 'closed'].includes(a.status)) throw new AppError('bad_request');
       p.status = a.status;
+      p.updatedAt = iso(env);
       return p;
     },
   },

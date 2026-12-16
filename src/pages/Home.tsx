@@ -15,7 +15,7 @@ const ACTS = [
 export default function Home() {
   const { site, lang, t, path } = useApp();
   const hero = site!.photos.find((p) => p.featured) ?? site!.photos.find((p) => p.categories.includes('hero'));
-  const open = site!.programs.filter((p) => p.status === 'recruiting');
+  const open = site!.programs.filter((p) => p.status === 'recruiting' && !p.past);
   const posts = site!.posts.filter((p) => p.type !== 'life').slice(0, 3);
   return (
     <>
