@@ -11,6 +11,7 @@ import type { DB } from '../shared/types';
 import { smsSender, emailSender } from './notify';
 import { renderPage, robotsTxt, sitemapXml } from './seo';
 import webpush from 'web-push';
+import { bankConfigured, fetchDeposits } from './bank';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -394,6 +395,37 @@ queue = queue.then(() => updateProgramsOnce());
 if (BLOG_MIN > 0) {
   setTimeout(blogSync, 5_000);
   setInterval(blogSync, BLOG_MIN * 60_000).unref();
+}
+
+// Center bank account: read new deposits every BANK_SYNC_MINUTES (default 10) and match them to unpaid sign-ups.
+// Only while some family sign-up is waiting for payment, so the bank is not asked for nothing.
+const BANK_MIN = Number(process.env.BANK_SYNC_MINUTES ?? 10);
+let bankBusy = false;
+async function bankSync() {
+  if (bankBusy || !SYSTEM_ACTOR()) return;
+  const waiting = db.applications.some((a) => a.party && !a.paidAt && ['pending', 'approved', 'waitlist'].includes(a.status));
+  if (!waiting && !process.env.BANK_FAKE_FILE) return;
+  bankBusy = true;
+  try {
+    const deposits = await fetchDeposits(7);
+    await (queue = queue.then(async () => {
+      const { result } = await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'bankDeposits', { deposits });
+      save();
+      const r = result as { added: number; matched: number };
+      if (r.added) console.log(`bank: ${r.added} new deposit(s), ${r.matched} matched`);
+    }));
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.warn('bank sync failed:', msg);
+    await (queue = queue.then(async () => { await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'bankSyncFailed', { error: msg }); save(); }));
+  } finally {
+    bankBusy = false;
+  }
+}
+if (bankConfigured() && BANK_MIN > 0) {
+  console.log(`bank: checking deposits every ${BANK_MIN} min`);
+  setTimeout(bankSync, 8_000);
+  setInterval(bankSync, BANK_MIN * 60_000).unref();
 }
 
 app.listen(PORT, () => {

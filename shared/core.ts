@@ -3,7 +3,7 @@
 // same code against test data in localStorage.
 import { CITIES, REGIONS, REGION_WRITE_IN, regionMatches, regionText } from './regions';
 import type {
-  SmsCampaign,
+  SmsCampaign, BankTx,
   Broadcast, PushSub,
   MemberTag,
   ProgramStatus,
@@ -222,6 +222,54 @@ function broadcast(c: Ctx, title: L10n, url: string) {
     pushTo(c, (s) => s.news && s.lang === lang, { title: lang === 'zh' ? '多文化幸福中心' : '다문화행복센터', body: title[lang] || title.ko, url: `/${lang}${url}`, tag: b.id });
   }
   return b;
+}
+
+/** Mark a sign-up paid and tell the member (My Page notice + push; SMS when set up). */
+function markPaid(c: Ctx, app: Application, by: 'bank' | 'staff', tid?: string) {
+  app.paidAt = iso(c.env); app.paidBy = by; app.depositTid = tid; app.updatedAt = app.paidAt;
+  const p = c.db.programs.find((x) => x.id === app.programId);
+  const v = appView(c.db, app);
+  notify(c, app.memberId, {
+    ko: `‘${p?.title.ko}’ 참가비 ${v.amount.toLocaleString('ko-KR')}원 입금이 확인됐어요. 감사합니다!`,
+    zh: `“${p?.title.zh || p?.title.ko}”的参加费 ${v.amount.toLocaleString('ko-KR')} 韩元已确认收款，谢谢！`,
+  });
+}
+
+const normName = (s: string) => s.replace(/[\s()（）·.,\-_]/g, '').toUpperCase();
+/** Depositor names are often cut short by the bank, so a prefix match either way counts (at least 2 letters). */
+function nameMatches(depositor: string, names: (string | undefined)[]) {
+  // the bank may give several memo fields, joined with " / "
+  return depositor.split(' / ').map(normName).filter((d) => d.length >= 2).some((d) =>
+    names.some((n) => { const x = normName(n ?? ''); return x.length >= 2 && (d === x || d.startsWith(x) || x.startsWith(d)); }));
+}
+
+function takeDeposits(c: Ctx, list: any[]) {
+  const { db } = c;
+  const known = new Set((db.bankTx ??= []).map((t) => t.tid));
+  let added = 0, matched = 0;
+  for (const raw of list) {
+    const tid = str(raw?.tid, 80);
+    const amount = Math.round(Number(raw?.amount));
+    if (!tid || known.has(tid) || !(amount > 0)) continue;
+    const tx: BankTx = { tid, date: isDate(raw.date) ? raw.date : iso(c.env).slice(0, 10), time: /^\d\d:\d\d$/.test(raw.time) ? raw.time : undefined, amount, name: str(raw.name, 120), status: 'unmatched', at: iso(c.env) };
+    known.add(tid); db.bankTx.push(tx); added++;
+    const cands = db.applications.filter((x) => {
+      if (!x.party || x.paidAt || !['pending', 'approved', 'waitlist'].includes(x.status)) return false;
+      if (x.createdAt.slice(0, 10) > tx.date) return false;
+      if (appView(db, x).amount !== amount) return false;
+      const m = db.members.find((mm) => mm.id === x.memberId);
+      return nameMatches(tx.name, [m?.name, m?.nameZh]);
+    });
+    if (cands.length === 1) {
+      tx.status = 'matched'; tx.appId = cands[0].id; matched++;
+      markPaid(c, cands[0], 'bank', tid);
+      const m = db.members.find((mm) => mm.id === cands[0].memberId);
+      const p = db.programs.find((x) => x.id === cands[0].programId);
+      alertStaff(c, { ko: `입금 자동 확인: ${p?.title.ko} · ${m?.name} ${amount.toLocaleString('ko-KR')}원 (입금자 ${tx.name})`, zh: '' }, `/admin?program=${cands[0].programId}`, 'paid');
+    }
+  }
+  if (db.bankTx.length > 3000) db.bankTx.splice(0, db.bankTx.length - 3000);
+  return { added, matched };
 }
 
 const STATUS_TEXT: Record<AppStatus, L10n> = {
@@ -922,11 +970,60 @@ export const handlers: Record<string, Handler> = {
   setPaid: {
     level: 'staff',
     write: true,
-    fn: ({ db, env }, a) => {
-      const app = need(db.applications.find((x) => x.id === a.id));
-      app.paidAt = a.paid ? iso(env) : undefined;
-      app.updatedAt = iso(env);
+    fn: (c, a) => {
+      const app = need(c.db.applications.find((x) => x.id === a.id));
+      if (a.paid) { if (!app.paidAt) markPaid(c, app, 'staff'); }
+      else {
+        app.paidAt = undefined; app.paidBy = undefined;
+        const tx = app.depositTid && (c.db.bankTx ?? []).find((t) => t.tid === app.depositTid);
+        if (tx) { tx.status = 'unmatched'; tx.appId = undefined; }
+        app.depositTid = undefined;
+        app.updatedAt = iso(c.env);
+      }
       return { paidAt: app.paidAt ?? null };
+    },
+  },
+  // Server job: deposits read from the center account. New ones are matched to unpaid sign-ups by amount and depositor name.
+  bankDeposits: {
+    level: 'super',
+    write: true,
+    fn: (c, a) => {
+      const list = Array.isArray(a?.deposits) ? a.deposits : [];
+      const r = takeDeposits(c, list);
+      c.db.bankSync = { at: iso(c.env), ok: true, read: list.length, matched: r.matched };
+      return r;
+    },
+  },
+  bankSyncFailed: {
+    level: 'super',
+    write: true,
+    fn: (c, a) => {
+      c.db.bankSync = { at: iso(c.env), ok: false, error: str(a?.error, 300), read: 0, matched: c.db.bankSync?.matched ?? 0 };
+      return {};
+    },
+  },
+  // Staff: deposits that could not be matched automatically, to link by hand or set aside.
+  bankStatus: {
+    level: 'staff',
+    fn: ({ db, env }) => {
+      const since = new Date(env.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+      return {
+        sync: db.bankSync ?? null,
+        unmatched: (db.bankTx ?? []).filter((t) => t.status === 'unmatched' && t.date >= since).sort((x, y) => (y.date + (y.time ?? '')).localeCompare(x.date + (x.time ?? ''))),
+      };
+    },
+  },
+  bankLink: {
+    level: 'staff',
+    write: true,
+    fn: (c, a) => {
+      const tx = need((c.db.bankTx ?? []).find((t) => t.tid === a.tid));
+      if (a.ignore) { tx.status = 'ignored'; return tx; }
+      const app = need(c.db.applications.find((x) => x.id === a.appId));
+      if (app.paidAt) throw new AppError('already_paid', 409);
+      tx.status = 'matched'; tx.appId = app.id;
+      markPaid(c, app, 'staff', tx.tid);
+      return tx;
     },
   },
   setProgramStatus: {

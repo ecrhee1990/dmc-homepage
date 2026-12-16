@@ -108,6 +108,8 @@ export interface Application {
   region?: Region; // where the applicant lives
   party?: { adults: number; kids: number; kidsNote: string }; // group sign-up: who comes
   paidAt?: string; // staff confirmed the transfer
+  paidBy?: 'bank' | 'staff'; // bank = matched automatically from the center account's deposit list
+  depositTid?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -281,6 +283,8 @@ export interface DB {
   authSessions: AuthSession[];
   acct?: Accounting;
   smsLog?: SmsCampaign[];
+  bankTx?: BankTx[]; // deposits read from the center bank account (Popbill 계좌조회)
+  bankSync?: { at: string; ok: boolean; error?: string; read: number; matched: number };
   broadcasts?: Broadcast[];
   pushSubs?: PushSub[];
   vapid?: { publicKey: string; privateKey: string }; // server only
@@ -363,4 +367,16 @@ export interface SiteInfo {
   programs: Program[];
   posts: Post[];
   photos: Photo[];
+}
+
+/** One deposit into the center bank account, as read by the automatic account check. */
+export interface BankTx {
+  tid: string;
+  date: string; // YYYY-MM-DD
+  time?: string; // HH:MM
+  amount: number;
+  name: string; // depositor name as the bank shows it
+  status: 'matched' | 'unmatched' | 'ignored';
+  appId?: string;
+  at: string; // when it was read
 }

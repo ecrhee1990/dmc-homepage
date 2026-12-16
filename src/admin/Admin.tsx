@@ -84,7 +84,7 @@ interface AdminApp {
   photoOk?: boolean;
   region?: { code: string; detail?: string };
   trackIds: string[];
-  party?: { adults: number; kids: number; kidsNote: string }; amount?: number; paidAt?: string;
+  party?: { adults: number; kids: number; kidsNote: string }; amount?: number; paidAt?: string; paidBy?: 'bank' | 'staff';
   member: { id: string; name: string; nameZh?: string; username: string; phone: string; email?: string; wechatId?: string; koreanLevel?: string } | null;
 }
 
@@ -150,6 +150,7 @@ function Applications() {
           <button className="btn ghost" onClick={download}>이 명단 내려받기 (엑셀)</button>
         </div>
       )}
+      {sum.fam > 0 && <BankPanel apps={data ?? []} onChange={reload} />}
       {sum.fam > 0 && <p className="party-sum">가족 신청 {sum.fam}가정 · 어른 {sum.ad}명 · 아이 {sum.kid}명 (모두 {sum.ad + sum.kid}명){sum.won > 0 && <> · 참가비 합계 {sum.won.toLocaleString()}원 · 입금 확인 {sum.paid}/{sum.fam}</>} <span className="muted small">(대기자·취소·반려 제외)</span></p>}
       {!data ? <p>불러오는 중…</p> : data.length === 0 ? <Empty>해당하는 신청이 없어요.</Empty> : (
         <ul className="admin-list">
@@ -167,7 +168,7 @@ function Applications() {
                 {a.member?.koreanLevel && (<><dt>한국어</dt><dd>{LVL[a.member.koreanLevel]}</dd></>)}
                 <dt>신청일</dt><dd>{fmtDate(a.createdAt)} · 사진 게시 {a.photoOk ? '동의' : <b className="no-photo">비동의</b>}</dd>
                 {a.party && (<><dt>참석 인원</dt><dd>어른 {a.party.adults}명 · 아이 {a.party.kids}명{a.party.kidsNote ? ` (${a.party.kidsNote})` : ''} · 모두 {a.party.adults + a.party.kids}명</dd></>)}
-                {a.party && !!a.amount && (<><dt>참가비</dt><dd>{a.amount.toLocaleString()}원 · {a.paidAt ? <b className="paid">입금 확인 ({fmtDate(a.paidAt)})</b> : <b className="no-photo">입금 확인 전</b>} <button className="btn ghost small" disabled={busy} onClick={() => setPaid(a.id, !a.paidAt)}>{a.paidAt ? '입금 확인 취소' : '입금 확인'}</button></dd></>)}
+                {a.party && !!a.amount && (<><dt>참가비</dt><dd>{a.amount.toLocaleString()}원 · {a.paidAt ? <b className="paid">입금 확인 ({fmtDate(a.paidAt)}{a.paidBy === 'bank' ? ' · 통장 자동' : ''})</b> : <b className="no-photo">입금 확인 전</b>} <button className="btn ghost small" disabled={busy} onClick={() => setPaid(a.id, !a.paidAt)}>{a.paidAt ? '입금 확인 취소' : '입금 확인'}</button></dd></>)}
                 {a.memo && (<><dt>남긴 말</dt><dd>{a.memo}</dd></>)}
                 {a.statusNote && (<><dt>안내</dt><dd>{a.statusNote}</dd></>)}
               </dl>
@@ -188,6 +189,40 @@ function Applications() {
       )}
       <p className="muted small">상태를 바꾸면 회원의 마이페이지 알림에 표시돼요. 문자 서비스가 설정되어 있으면 문자도 보내요.</p>
     </div>
+  );
+}
+
+interface BankTxRow { tid: string; date: string; time?: string; amount: number; name: string }
+/** Deposits the automatic account check could not match: link one to a sign-up, or set it aside. */
+function BankPanel({ apps, onChange }: { apps: AdminApp[]; onChange: () => void }) {
+  const { data, reload } = useLoad<{ sync: { at: string; ok: boolean; error?: string; read: number; matched: number } | null; unmatched: BankTxRow[] }>('bankStatus');
+  const { run, busy, error } = useAction();
+  const [pick, setPick] = useState<Record<string, string>>({});
+  if (!data?.sync) return null;
+  const unpaid = apps.filter((a) => a.party && !a.paidAt && ['pending', 'approved', 'waitlist'].includes(a.status));
+  const link = async (tid: string, body: object) => { if (await run(() => call('bankLink', { tid, ...body }))) { reload(); onChange(); } };
+  return (
+    <details className="bank-panel" open={data.unmatched.length > 0}>
+      <summary><b>통장 입금 자동 확인</b> <span className="muted small">마지막 확인 {new Date(data.sync.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{data.sync.ok ? '' : ' · 실패'}{data.unmatched.length ? ` · 자동으로 못 맞춘 입금 ${data.unmatched.length}건` : ''}</span></summary>
+      {!data.sync.ok && <Alert kind="error">통장 조회가 안 됐어요: {data.sync.error}</Alert>}
+      <Alert kind="error">{error}</Alert>
+      <p className="muted small">입금자명과 금액이 신청자 한 명과 딱 맞으면 자동으로 ‘입금 확인’이 되고 회원에게 알림이 가요. 이름이 다르거나 금액이 다른 입금은 아래에 남아요. 최근 30일 것만 보여요.</p>
+      {data.unmatched.length === 0 ? <p className="small">확인이 필요한 입금이 없어요.</p> : (
+        <ul className="bank-list">
+          {data.unmatched.map((t) => (
+            <li key={t.tid}>
+              <span>{t.date.slice(5).replace('-', '/')} {t.time ?? ''} · <b>{t.name || '(이름 없음)'}</b> · {t.amount.toLocaleString()}원</span>
+              <select value={pick[t.tid] ?? ''} onChange={(e) => setPick({ ...pick, [t.tid]: e.target.value })} aria-label="연결할 신청">
+                <option value="">어느 신청의 입금인가요?</option>
+                {[...unpaid].sort((x, y) => Number(y.amount === t.amount) - Number(x.amount === t.amount)).map((a) => <option key={a.id} value={a.id}>{a.member?.name} · {a.programTitle.ko} · {(a.amount ?? 0).toLocaleString()}원{a.amount === t.amount ? ' ✓금액 같음' : ''}</option>)}
+              </select>
+              <button className="btn small" disabled={busy || !pick[t.tid]} onClick={() => link(t.tid, { appId: pick[t.tid] })}>입금 확인으로 연결</button>
+              <button className="btn ghost small" disabled={busy} onClick={() => link(t.tid, { ignore: true })}>신청과 관계없음</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }
 

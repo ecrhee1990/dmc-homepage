@@ -706,3 +706,8 @@ div.narrow { max-width: 760px; }
 .share-msg { color: #1d7a3a; }
 .seats { font-weight: 600; margin: 0 0 10px; }
 .seats.full { color: #b3261e; font-weight: 500; }
+.bank-panel { border: 1px solid #e6e2da; border-radius: 12px; padding: 10px 14px; margin: 8px 0; background: #fff; }
+.bank-panel summary { cursor: pointer; }
+.bank-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.bank-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid #f0ece4; }
+.bank-list select { flex: 1 1 240px; min-height: 34px; }
