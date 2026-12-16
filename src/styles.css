@@ -678,3 +678,15 @@ div.narrow { max-width: 760px; }
 .staff-push { margin-bottom: 14px; }
 .staff-push summary { cursor: pointer; }
 .notices a { color: inherit; }
+/* Header bell sits between the language switch and the account button on every screen */
+.bell { order: 4; }
+.acct { order: 5; }
+@media (min-width: 1000px) {
+  .top { grid-template-columns: auto 1fr auto auto auto; }
+  .bell { margin: 0; width: 40px; height: 40px; }
+}
+@media (min-width: 1000px) and (max-width: 1180px) { .top { column-gap: 8px; } .acct-pill.mine .pill-t { max-width: 5em; } }
+@media (min-width: 1000px) and (max-width: 1499px) { .nav .ni { display: none; } .nav-main a { padding: 0 11px; } }
+@media (min-width: 1000px) and (max-width: 1099px) { .nav-main a { padding: 0 7px; font-size: 15px; } .logo-text b { font-size: 18px; } .logo-mark { width: 44px; } }
+@media (min-width: 1000px) { .nav .ni { display: none; } .nav-main a { padding: 0 12px; } }
+@media (min-width: 1000px) and (max-width: 1099px) { .nav-main a { padding: 0 7px; } }
