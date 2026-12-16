@@ -196,7 +196,7 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
         <label className="check"><input type="checkbox" checked={!!p.groupApply} onChange={(e) => setP({ ...p, groupApply: e.target.checked })} /> 가족 단위로 신청받기 (신청할 때 어른·아이 인원 수를 적게 해요)</label>
         <div className="form two">
           <label className="field"><span className="field-l">1인 참가비 (원, 무료면 비워 두기)</span><input type="number" min={0} value={p.feePerPerson ?? ''} onChange={(e) => setP({ ...p, feePerPerson: e.target.value ? Number(e.target.value) : undefined })} /></label>
-          <label className="field"><span className="field-l">정원 (가정·명 수, 넘으면 대기자로 받아요)</span><input type="number" min={0} value={p.capacity ?? ''} onChange={(e) => setP({ ...p, capacity: e.target.value ? Number(e.target.value) : undefined })} /></label>
+          <label className="field"><span className="field-l">정원 (명, 가족 단위면 어른+아이 모두 셈. 넘으면 대기자로 받아요)</span><input type="number" min={0} value={p.capacity ?? ''} onChange={(e) => setP({ ...p, capacity: e.target.value ? Number(e.target.value) : undefined })} /></label>
         </div>
       </fieldset>
       <L10nInput label="입금 안내 (신청한 사람에게만 보여요: 은행·계좌번호·예금주 등)" value={p.payInfo ?? { ko: '', zh: '' }} onChange={set('payInfo')} area />

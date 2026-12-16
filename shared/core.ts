@@ -235,7 +235,10 @@ const STATUS_TEXT: Record<AppStatus, L10n> = {
 
 /** Applications that hold a place (not cancelled, rejected or on the waiting list). */
 function liveCount(db: DB, programId: string) {
-  return db.applications.filter((x) => x.programId === programId && ['pending', 'approved', 'completed'].includes(x.status)).length;
+  // places taken: a family sign-up counts each person (adults + children)
+  return db.applications
+    .filter((x) => x.programId === programId && ['pending', 'approved', 'completed'].includes(x.status))
+    .reduce((n, x) => n + (x.party ? x.party.adults + x.party.kids : 1), 0);
 }
 
 function appView(db: DB, a: Application) {
@@ -705,7 +708,7 @@ export const handlers: Record<string, Handler> = {
       const t = iso(env);
       const app: Application = {
         id: env.randomId(), programId: p.id, memberId: actor!.id, participant, trackIds,
-        memo: str(a.memo, 1000), status: p.capacity && liveCount(db, p.id) >= p.capacity ? 'waitlist' : 'pending', party,
+        memo: str(a.memo, 1000), status: p.capacity && liveCount(db, p.id) + (party ? party.adults + party.kids : 1) > p.capacity ? 'waitlist' : 'pending', party,
         consents: { privacyAt: t, photo: !!a.consentPhoto, guardianAt: participant.kind === 'child' ? t : undefined },
         region,
         createdAt: t, updatedAt: t,

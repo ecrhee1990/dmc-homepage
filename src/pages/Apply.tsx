@@ -97,7 +97,7 @@ export default function Apply() {
         {p.groupApply && (
           <fieldset>
             <legend>{t('party.title')}</legend>
-            {p.seatsLeft === 0 && <Alert>{t('party.full')}</Alert>}
+            {p.seatsLeft !== undefined && (Number(party.adults) + Number(party.kids) > p.seatsLeft ? <Alert>{t('party.full')}</Alert> : <p className="muted small">{t('party.seatsLeft', { n: p.seatsLeft })}</p>)}
             <div className="party-row">
               <Field label={t('party.adults')}>
                 <select value={party.adults} onChange={(e) => setParty({ ...party, adults: e.target.value })}>{Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{t('party.people', { n })}</option>)}</select>
