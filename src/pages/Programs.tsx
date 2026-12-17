@@ -4,7 +4,7 @@ import { Empty, ProgramCard, photoSrc, programImage } from '../components/ui';
 import { pick } from '../i18n';
 import type { Program } from '../../shared/types';
 
-const CATS = ['all', 'korean', 'family', 'senior', 'exchange'] as const;
+const CATS = ['all', 'korean', 'family', 'senior', 'exchange', 'benefit'] as const;
 
 export default function Programs() {
   const { site, t, path } = useApp();

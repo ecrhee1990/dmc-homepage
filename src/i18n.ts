@@ -123,6 +123,8 @@ const d: Dict = {
   'cat.all': { ko: '전체', zh: '全部' },
   'cat.korean': { ko: '한국어교육', zh: '韩语教育' },
   'cat.family': { ko: '어린이·가족', zh: '儿童·家庭' },
+  'cat.benefit': { ko: '회원 혜택', zh: '会员福利' },
+  'post.goProgram': { ko: '신청하러 가기', zh: '去申请' },
   'cat.senior': { ko: '어르신', zh: '老年人' },
   'cat.exchange': { ko: '유학생·문화교류', zh: '留学生·文化交流' },
   'f.target': { ko: '대상', zh: '对象' },

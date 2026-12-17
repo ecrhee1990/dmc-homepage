@@ -49,7 +49,9 @@ export function PostList({ kind }: { kind: 'news' | 'life' }) {
 // [[photo:ID]] lines mark where a picture copied from a blog post stood.
 const PHOTO_MARK = /\[\[photo:([a-z0-9-]+)\]\]/g;
 const PHOTO_SPLIT = /\[\[photo:([a-z0-9-]+)\]\]/;
-export const stripMarks = (s: string) => s.replace(PHOTO_MARK, ' ').replace(/\s+/g, ' ');
+// [[program:ID]] lines show a button to that program's page (e.g. apply from a notice).
+const PROGRAM_SPLIT = /\[\[program:([a-z0-9-]+)\]\]/;
+export const stripMarks = (s: string) => s.replace(PHOTO_MARK, ' ').replace(/\[\[program:[a-z0-9-]+\]\]/g, ' ').replace(/\s+/g, ' ');
 
 export function PostView({ kind }: { kind: 'news' | 'life' }) {
   const { id } = useParams();
@@ -69,7 +71,13 @@ export function PostView({ kind }: { kind: 'news' | 'life' }) {
       {body.split(PHOTO_SPLIT).map((part, i) =>
         i % 2 === 1
           ? <PhotoFigure key={i} photo={site!.photos.find((ph) => ph.id === part)} wide />
-          : part.trim() && <div key={i} className="pre prose">{part.trim()}</div>,
+          : part.split(PROGRAM_SPLIT).map((txt, j) => {
+              if (j % 2 === 1) {
+                const pg = site!.programs.find((x) => x.id === txt);
+                return pg && <p key={`${i}-${j}`} className="post-cta"><Link className="btn big" to={path(`/programs/${pg.id}`)}>{pick(pg.title, lang)} · {t('post.goProgram')} →</Link></p>;
+              }
+              return txt.trim() && <div key={`${i}-${j}`} className="pre prose">{txt.trim()}</div>;
+            }),
       )}
       {p.externalUrl && /^https:\/\/blog\.naver\.com\//.test(p.externalUrl) && (
         <p><a className="btn" href={p.externalUrl} target="_blank" rel="noopener noreferrer">{t('news.blogOpen')} ↗</a></p>

@@ -23,7 +23,7 @@ const KEYWORDS: L10n = {
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const pick = (v: L10n | undefined, lang: Lang) => (v ? v[lang] || v.ko : '');
-const cut = (s: string, n: number) => { const t = s.replace(/\[\[photo:[a-z0-9-]+\]\]/g, ' ').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const cut = (s: string, n: number) => { const t = s.replace(/\[\[(?:photo|program):[a-z0-9-]+\]\]/g, ' ').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 interface PageInfo { title: string; desc: string; body: string; image?: string; noindex?: boolean }
 

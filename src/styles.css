@@ -711,3 +711,5 @@ div.narrow { max-width: 760px; }
 .bank-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
 .bank-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid #f0ece4; }
 .bank-list select { flex: 1 1 240px; min-height: 34px; }
+.post-cta { margin: 18px 0; }
+.post-cta .btn { white-space: normal; text-align: center; }

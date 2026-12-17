@@ -392,6 +392,47 @@ function updateProgramsOnce() {
   }
 }
 queue = queue.then(() => updateProgramsOnce());
+
+// One-time new content from import/new-content.json: [{ key, photos?: [{ id, file, caption }], programs?: [...], posts?: [...],
+// announce?: [{ url, title }] }]. Photos come from import/content-photos/<file>. Each key is applied once; ids that already
+// exist are left alone (so staff edits win).
+async function createContentOnce() {
+  const file = path.join(ROOT, 'import', 'new-content.json');
+  if (!existsSync(file)) return;
+  const list = JSON.parse(readFileSync(file, 'utf8')) as any[];
+  const done = (db.settings.appliedImports ??= []);
+  for (const u of list) {
+    if (!u.key || done.includes(u.key)) continue;
+    const now = new Date().toISOString();
+    for (const ph of u.photos ?? []) {
+      if (db.photos.some((x) => x.id === ph.id)) continue;
+      const buf = readFileSync(path.join(ROOT, 'import', 'content-photos', ph.file));
+      const src = await env.saveUpload(`data:image/${/\.png$/i.test(ph.file) ? 'png' : 'jpeg'};base64,${buf.toString('base64')}`);
+      db.photos.push({ id: ph.id, src, caption: ph.caption ?? { ko: '', zh: '' }, categories: ['blog'], featured: false, public: true, order: 900 + db.photos.length });
+    }
+    for (const p of u.programs ?? []) {
+      if (db.programs.some((x) => x.id === p.id)) continue;
+      const { posterFile, ...rest } = p;
+      const prog = { tracks: [], order: 0, createdAt: now, updatedAt: now, ...rest };
+      if (posterFile) {
+        const buf = readFileSync(path.join(ROOT, 'import', 'content-photos', posterFile));
+        prog.poster = await env.saveUpload(`data:image/${/\.png$/i.test(posterFile) ? 'png' : 'jpeg'};base64,${buf.toString('base64')}`);
+      }
+      db.programs.push(prog);
+    }
+    for (const p of u.posts ?? []) {
+      if (db.posts.some((x) => x.id === p.id)) continue;
+      db.posts.push({ photoIds: [], published: true, createdAt: now, updatedAt: now, ...p });
+    }
+    done.push(u.key);
+    for (const a of u.announce ?? []) {
+      if (SYSTEM_ACTOR()) await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'announce', a).catch((e) => console.warn('announce failed:', e));
+    }
+    save();
+    console.log('content created:', u.key);
+  }
+}
+queue = queue.then(() => createContentOnce().catch((e) => console.warn('content create failed:', e)));
 if (BLOG_MIN > 0) {
   setTimeout(blogSync, 5_000);
   setInterval(blogSync, BLOG_MIN * 60_000).unref();

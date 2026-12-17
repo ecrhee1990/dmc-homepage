@@ -7,7 +7,7 @@ export type Role = 'member' | 'staff' | 'super';
 /** none: not verified. preview: test-mode check only (no real SMS/email was sent). real: verified through a configured provider. */
 export type VerifyState = 'none' | 'preview' | 'real';
 
-export type ProgramCategory = 'korean' | 'family' | 'senior' | 'exchange';
+export type ProgramCategory = 'korean' | 'family' | 'senior' | 'exchange' | 'benefit';
 /** hidden: not public. intro: description only, no confirmed schedule. recruiting: apply button shown. closed: recruitment closed. */
 export type ProgramStatus = 'hidden' | 'intro' | 'recruiting' | 'ongoing' | 'closed' | 'soon' | 'ended'; // soon, ended: worked out from the dates, never stored
 export type AppStatus = 'pending' | 'approved' | 'waitlist' | 'rejected' | 'cancelled' | 'completed';

@@ -36,7 +36,7 @@ export function AdminAttendance({ part = 'attendance', version = 0, onChanged }:
 }
 
 const PS: Record<string, string> = { recruiting: '모집 중', ongoing: '진행 중 (신청은 센터 문의)', intro: '소개만 (일정 준비 중)', closed: '모집 마감', hidden: '비공개' };
-const CAT: Record<string, string> = { korean: '한국어교육', family: '어린이·가족', senior: '어르신', exchange: '유학생·문화교류' };
+const CAT: Record<string, string> = { korean: '한국어교육', family: '어린이·가족', senior: '어르신', exchange: '유학생·문화교류', benefit: '회원 혜택' };
 
 export default function AdminPrograms() {
   const { refreshSite, path } = useApp();

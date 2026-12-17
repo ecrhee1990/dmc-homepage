@@ -377,7 +377,7 @@ export function sortPrograms<T extends Program>(list: T[]): T[] {
 
 function cleanProgram(a: any, existing?: Program): Program {
   const status = ['hidden', 'intro', 'recruiting', 'ongoing', 'closed'].includes(a.status) ? a.status : 'intro';
-  const category = ['korean', 'family', 'senior', 'exchange'].includes(a.category) ? a.category : 'korean';
+  const category = ['korean', 'family', 'senior', 'exchange', 'benefit'].includes(a.category) ? a.category : 'korean';
   const id = existing?.id ?? (str(a.id, 40).toLowerCase().replace(/[^a-z0-9-]/g, '') || `p-${Date.now().toString(36)}`);
   return {
     id,
