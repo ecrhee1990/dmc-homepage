@@ -27,7 +27,7 @@ export function PostList({ kind }: { kind: 'news' | 'life' }) {
       {posts.length === 0 ? <Empty>{t('news.empty')}</Empty> : (
         <ul className="postlist">
           {posts.map((p) => {
-            const firstId = p.body.ko.match(PHOTO_SPLIT)?.[1] ?? p.photoIds[0];
+            const firstId = p.thumbId ?? p.body.ko.match(PHOTO_SPLIT)?.[1] ?? p.photoIds[0];
             const thumb = site!.photos.find((ph) => ph.id === firstId && ph.src);
             return (
             <li key={p.id} className={thumb ? 'has-thumb' : ''}>

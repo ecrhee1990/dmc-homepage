@@ -160,6 +160,7 @@ export interface Post {
   updatedAt: string;
   externalUrl?: string; // blog posts: the original on Naver blog
   externalId?: string;
+  thumbId?: string; // picture for the list (4:3), when it should differ from the first photo
   copiedAt?: string; // blog posts: when the full text and pictures were copied from Naver
 }
 

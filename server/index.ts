@@ -424,6 +424,8 @@ async function createContentOnce() {
       if (db.posts.some((x) => x.id === p.id)) continue;
       db.posts.push({ photoIds: [], published: true, createdAt: now, updatedAt: now, ...p });
     }
+    for (const x of u.programUpdates ?? []) { const p = db.programs.find((y) => y.id === x.id); if (p) Object.assign(p, x.set, { updatedAt: now }); }
+    for (const x of u.postUpdates ?? []) { const p = db.posts.find((y) => y.id === x.id); if (p) Object.assign(p, x.set); }
     done.push(u.key);
     for (const a of u.announce ?? []) {
       if (SYSTEM_ACTOR()) await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'announce', a).catch((e) => console.warn('announce failed:', e));

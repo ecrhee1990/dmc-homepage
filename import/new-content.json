@@ -87,5 +87,34 @@
    }
   ],
   "announce": []
+ },
+ {
+  "key": "dental-mou-thumb",
+  "photos": [
+   {
+    "id": "dental-mou-thumb",
+    "file": "dental-mou-thumb.jpg",
+    "caption": {
+     "ko": "치과 제휴카드 (안산365일치과의원 MOU)",
+     "zh": "牙科合作卡（安山365日牙科 MOU）"
+    }
+   }
+  ],
+  "programUpdates": [
+   {
+    "id": "dental-card",
+    "set": {
+     "cardPhotoId": "dental-mou-thumb"
+    }
+   }
+  ],
+  "postUpdates": [
+   {
+    "id": "dental-mou",
+    "set": {
+     "thumbId": "dental-mou-thumb"
+    }
+   }
+  ]
  }
 ]
