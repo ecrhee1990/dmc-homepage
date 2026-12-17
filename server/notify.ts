@@ -23,6 +23,26 @@ export function smsSender(): Sender | null {
       return !!res?.ok;
     };
   }
+  // 알리고 (apis.aligo.in): ALIGO_API_KEY, ALIGO_USER_ID, SMS_SENDER (registered 발신번호). The server's
+  // outgoing IP must be registered in 알리고 (Render: Connect › Outbound). ALIGO_TESTMODE=Y sends nothing (test).
+  const { ALIGO_API_KEY, ALIGO_USER_ID, ALIGO_TESTMODE } = process.env;
+  if (SMS_PROVIDER === 'aligo' && ALIGO_API_KEY && ALIGO_USER_ID && SMS_SENDER) {
+    return async (to, text) => {
+      // over 90 bytes (Korean/Chinese count 2) goes as LMS
+      const bytes = [...text].reduce((n, ch) => n + (ch.charCodeAt(0) > 127 ? 2 : 1), 0);
+      const form = new URLSearchParams({
+        key: ALIGO_API_KEY, user_id: ALIGO_USER_ID, sender: SMS_SENDER.replace(/\D/g, ''),
+        receiver: to.replace(/\D/g, ''), msg: text, msg_type: bytes > 90 ? 'LMS' : 'SMS',
+        ...(bytes > 90 ? { title: '다문화행복센터' } : {}),
+        ...(ALIGO_TESTMODE === 'Y' ? { testmode_yn: 'Y' } : {}),
+      });
+      const res = await fetch('https://apis.aligo.in/send/', { method: 'POST', body: form }).catch(() => null);
+      if (!res?.ok) return false;
+      const j = (await res.json().catch(() => null)) as { result_code?: number | string; message?: string } | null;
+      if (!(Number(j?.result_code) > 0)) { console.warn('aligo send failed:', j?.result_code, j?.message); return false; }
+      return true;
+    };
+  }
   if (SMS_PROVIDER === 'webhook' && SMS_WEBHOOK_URL) {
     return async (to, text) => {
       const res = await fetch(SMS_WEBHOOK_URL, {
