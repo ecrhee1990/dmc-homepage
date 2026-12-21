@@ -398,10 +398,10 @@ queue = queue.then(async () => {
   const file = path.join(ROOT, 'import', 'acct-bank-add.json');
   if (!existsSync(file) || !SYSTEM_ACTOR()) return;
   const done = (db.settings.appliedImports ??= []);
-  for (const u of JSON.parse(readFileSync(file, 'utf8')) as { key: string; lines: unknown[] }[]) {
+  for (const u of JSON.parse(readFileSync(file, 'utf8')) as { key: string; lines?: unknown[]; updates?: unknown[] }[]) {
     if (!u.key || done.includes(u.key)) continue;
     try {
-      const { result } = await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'acctAddBankLines', { lines: u.lines });
+      const { result } = await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'acctAddBankLines', { lines: u.lines ?? [], updates: u.updates ?? [] });
       done.push(u.key); save();
       console.log('bank lines added:', u.key, JSON.stringify(result));
     } catch (e) { console.warn('bank lines failed:', u.key, e instanceof AppError ? e.code : e); }

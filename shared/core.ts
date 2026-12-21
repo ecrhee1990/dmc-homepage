@@ -1662,8 +1662,20 @@ export const handlers: Record<string, Handler> = {
         });
         added++;
       }
-      audit(c, `통장 내역 추가: ${added}건 (이미 있던 ${skipped}건 건너뜀)`);
-      return { added, skipped };
+      // Corrections to lines already in the books, found by date + time + type + amount.
+      let updated = 0;
+      for (const u of Array.isArray(a.updates) ? a.updates : []) {
+        const m = u.match ?? {};
+        const line = A.bank.find((x) => x.date === m.date && x.type === m.type && x.amount === money(m.amount) && (!m.time || x.time === m.time));
+        if (!line) continue;
+        const s = u.set ?? {};
+        for (const f of ['description', 'category', 'project', 'note', 'review', 'receipt'] as const) if (typeof s[f] === 'string') line[f] = str(s[f], 1000);
+        if (s.amount !== undefined && money(s.amount) > 0) line.amount = money(s.amount);
+        line.updatedAt = iso(c.env);
+        updated++;
+      }
+      audit(c, `통장 내역 추가: ${added}건 (이미 있던 ${skipped}건 건너뜀)${updated ? `, 고침 ${updated}건` : ''}`);
+      return { added, skipped, updated };
     },
   },
   acctSaveOpening: {
