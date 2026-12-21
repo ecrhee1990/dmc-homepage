@@ -393,6 +393,21 @@ function updateProgramsOnce() {
 }
 queue = queue.then(() => updateProgramsOnce());
 
+// One-time bank lines from import/acct-bank-add.json: [{ key, lines: [...] }] (see acctAddBankLines).
+queue = queue.then(async () => {
+  const file = path.join(ROOT, 'import', 'acct-bank-add.json');
+  if (!existsSync(file) || !SYSTEM_ACTOR()) return;
+  const done = (db.settings.appliedImports ??= []);
+  for (const u of JSON.parse(readFileSync(file, 'utf8')) as { key: string; lines: unknown[] }[]) {
+    if (!u.key || done.includes(u.key)) continue;
+    try {
+      const { result } = await dispatch({ db, env, actor: SYSTEM_ACTOR(), token: undefined }, 'acctAddBankLines', { lines: u.lines });
+      done.push(u.key); save();
+      console.log('bank lines added:', u.key, JSON.stringify(result));
+    } catch (e) { console.warn('bank lines failed:', u.key, e instanceof AppError ? e.code : e); }
+  }
+});
+
 // One-time new content from import/new-content.json: [{ key, photos?: [{ id, file, caption }], programs?: [...], posts?: [...],
 // announce?: [{ url, title }] }]. Photos come from import/content-photos/<file>. Each key is applied once; ids that already
 // exist are left alone (so staff edits win).

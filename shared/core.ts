@@ -1637,6 +1637,35 @@ export const handlers: Record<string, Handler> = {
       return { ok: true };
     },
   },
+  /** Add bank lines read from a statement. A line is skipped when the books already hold as many lines with the same
+   *  date, type and amount, so lines typed in by hand are not doubled. */
+  acctAddBankLines: {
+    level: 'super',
+    write: true,
+    fn: (c, a) => {
+      const A = acctOf(c.db);
+      const k = (x: { date: string; type: string; amount: number }) => `${x.date}|${x.type}|${x.amount}`;
+      const have = new Map<string, number>();
+      for (const x of A.bank) have.set(k(x), (have.get(k(x)) ?? 0) + 1);
+      const seen = new Map<string, number>();
+      let added = 0, skipped = 0;
+      for (const l of Array.isArray(a.lines) ? a.lines : []) {
+        if (!isDate(l.date) || !(money(l.amount) > 0)) continue;
+        const line = { date: l.date, type: (l.type === '입금' ? '입금' : '출금') as AcctBank['type'], amount: money(l.amount) };
+        const n = (seen.get(k(line)) ?? 0) + 1; seen.set(k(line), n);
+        if (n <= (have.get(k(line)) ?? 0)) { skipped++; continue; }
+        A.bank.push({
+          id: c.env.randomId(), ...line, time: str(l.time, 8) || undefined,
+          description: str(l.description, 300), category: str(l.category, 80), project: str(l.project, 80), method: '센터 계좌',
+          note: str(l.note, 1000), review: str(l.review, 1000), receipt: '', bankDescription: str(l.bankDescription, 200) || undefined,
+          bankBalance: Number.isFinite(Number(l.bankBalance)) ? Number(l.bankBalance) : undefined, updatedAt: iso(c.env),
+        });
+        added++;
+      }
+      audit(c, `통장 내역 추가: ${added}건 (이미 있던 ${skipped}건 건너뜀)`);
+      return { added, skipped };
+    },
+  },
   acctSaveOpening: {
     level: 'super',
     write: true,
