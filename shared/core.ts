@@ -91,7 +91,7 @@ export function mergeBlogItems(db: DB, items: BlogItem[], env: Env) {
   return { added, seen: items.length };
 }
 
-export const COUNSEL_TOPICS = ['stay', 'daily', 'school', 'work', 'family', 'other'];
+export const COUNSEL_TOPICS = ['visa', 'legal', 'mind', 'realty', 'life', 'other'];
 export const CONTACT_METHODS = ['phone', 'wechat', 'kakao', 'email'];
 
 const l10n = (v: any, max = 20000): L10n => ({ ko: str(v?.ko, max), zh: str(v?.zh, max) });
@@ -1795,6 +1795,7 @@ export const handlers: Record<string, Handler> = {
       if (a.googleVerify !== undefined) s.googleVerify = code(a.googleVerify) || undefined;
       if (a.naverVerify !== undefined) s.naverVerify = code(a.naverVerify) || undefined;
       s.directorName = str(a.directorName, 40);
+      if (a.regNo !== undefined) s.regNo = str(a.regNo, 40);
       s.directorTitle = l10n(a.directorTitle, 40);
       if (a.removeSeal) s.sealImage = undefined;
       if (typeof a.sealDataUrl === 'string' && a.sealDataUrl.startsWith('data:image/')) s.sealImage = await env.saveUpload(a.sealDataUrl);

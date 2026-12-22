@@ -247,6 +247,7 @@ export interface Settings {
   blogSyncedAt?: string;
   blogIgnored?: string[]; // blog posts staff deleted here, so they are not fetched again
   directorName: string;
+  regNo?: string; // 고유번호 (or 사업자등록번호), shown in the footer
   directorTitle: L10n;
   sealImage?: string;
 }

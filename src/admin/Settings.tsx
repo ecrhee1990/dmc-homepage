@@ -22,11 +22,12 @@ export function AdminSettings() {
   };
   return (
     <div className="editor">
-      <p className="muted">확인된 위치: {s.location.ko}. 정확한 주소·전화·운영시간·지도·SNS는 입력한 것만 ‘오시는 길’과 하단에 보여요.</p>
+      <p className="muted">확인된 위치: {s.location.ko}. 정확한 주소·전화·이메일·고유번호·운영시간·지도·SNS는 입력한 것만 ‘오시는 길’과 하단에 보여요. 대표자 이름(아래 수료증 칸)도 하단에 보여요.</p>
       <L10nInput label="정확한 주소" value={s.address} onChange={(v) => setS({ ...s, address: v })} />
       <div className="form two">
         <label className="field"><span className="field-l">전화번호</span><input value={s.phone} onChange={(e) => setS({ ...s, phone: e.target.value })} /></label>
         <label className="field"><span className="field-l">이메일</span><input type="email" value={s.email} onChange={(e) => setS({ ...s, email: e.target.value })} /></label>
+        <label className="field"><span className="field-l">고유번호 (하단에 표시)</span><input value={s.regNo ?? ''} placeholder="000-00-00000" onChange={(e) => setS({ ...s, regNo: e.target.value })} /></label>
         <label className="field"><span className="field-l">지도 링크 (https://…)</span><input value={s.mapUrl} onChange={(e) => setS({ ...s, mapUrl: e.target.value })} /></label>
       </div>
       <L10nInput label="운영시간" value={s.hours} onChange={(v) => setS({ ...s, hours: v })} area />

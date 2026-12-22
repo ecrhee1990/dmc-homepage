@@ -226,7 +226,7 @@ function BankPanel({ apps, onChange }: { apps: AdminApp[]; onChange: () => void 
   );
 }
 
-const TOPIC_KO: Record<string, string> = { stay: '체류·비자 서류', daily: '생활·행정', school: '자녀 교육·학교', work: '일·직장', family: '가족·마음', other: '그 밖의 고민' };
+const TOPIC_KO: Record<string, string> = { visa: '비자', legal: '법률', mind: '심리', realty: '부동산', life: '생활', stay: '체류·비자 서류', daily: '생활·행정', school: '자녀 교육·학교', work: '일·직장', family: '가족·마음', other: '그 밖의 고민' };
 const METHOD_KO: Record<string, string> = { phone: '전화·문자', wechat: '위챗', kakao: '카카오톡', email: '이메일' };
 
 function Inquiries() {
@@ -240,7 +240,7 @@ function Inquiries() {
   return (
     <>
       <nav className="scroll chips" aria-label="문의 종류">
-        {([['all', '전체'], ['counsel', '생활 상담'], ['inquiry', '일반 문의']] as const).map(([k, label]) => (
+        {([['all', '전체'], ['counsel', '상담'], ['inquiry', '일반 문의']] as const).map(([k, label]) => (
           <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{label} ({open(k)})</button>
         ))}
       </nav>

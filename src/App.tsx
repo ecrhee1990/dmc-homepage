@@ -115,8 +115,34 @@ const NAV = [
   ['/news', 'nav.news'],
   ['/life', 'nav.life'],
   ['/gallery', 'nav.gallery'],
+  ['/counsel', 'nav.counsel'],
   ['/contact', 'nav.contact'],
 ] as const;
+
+/** Footer: center details in short "label : value" lines; only filled-in items are shown. */
+function FootInfo() {
+  const { site, lang, t } = useApp();
+  const s = site?.settings;
+  if (!s) return null;
+  const addr = s.address[lang] || s.address.ko || s.location[lang];
+  const rows: [string, string][][] = [
+    [[t('footer.addr'), addr]],
+    [[t('contact.phone'), s.phone], [t('footer.email'), s.email]],
+    [[t('footer.regNo'), s.regNo ?? ''], [t('footer.director'), s.directorName]],
+  ];
+  return (
+    <>
+      {rows.map((r, i) => {
+        const items = r.filter(([, v]) => v);
+        return items.length ? (
+          <p key={i} className="foot-line">
+            {items.map(([k, v]) => <span key={k}>{k} : {k === t('footer.email') ? <a href={`mailto:${v}`}>{v}</a> : k === t('contact.phone') ? <a href={`tel:${v.replace(/[^0-9+]/g, '')}`}>{v}</a> : v}</span>)}
+          </p>
+        ) : null;
+      })}
+    </>
+  );
+}
 
 /** Header bell: unread notices (application news, staff alerts, new notices and programs). */
 function Bell() {
@@ -249,9 +275,7 @@ function Layout({ children }: { children: ReactNode }) {
             </div>
           </div>
           <div className="foot-contact">
-            <p>{site?.settings.address[lang] || site?.settings.address.ko || site?.settings.location[lang]}</p>
-            {site?.settings.phone && <p>{tr('contact.phone')} {site.settings.phone}</p>}
-            {site?.settings.email && <p>{site.settings.email}</p>}
+            <FootInfo />
             {!IS_ARTIFACT && !isStandalone() && <p><button className="linklike foot-app" onClick={showInstallCard}>{tr('app.footer')}</button></p>}
           </div>
         </div>

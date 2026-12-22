@@ -713,3 +713,19 @@ div.narrow { max-width: 760px; }
 .bank-list select { flex: 1 1 240px; min-height: 34px; }
 .post-cta { margin: 18px 0; }
 .post-cta .btn { white-space: normal; text-align: center; }
+
+/* Counsel areas (2026-12-22): clean list with line dividers */
+.counsel-list { display: grid; gap: 0; border-top: 2px solid var(--ink, #222); }
+@media (min-width: 760px) { .counsel-list { grid-template-columns: 1fr 1fr; column-gap: 40px; } }
+.counsel-item { display: flex; gap: 18px; padding: 24px 4px; border-bottom: 1px solid var(--line); align-items: flex-start; }
+.counsel-item h3 { font-size: 21px; margin: 0 0 6px; }
+.counsel-item p { color: var(--muted); margin: 0 0 12px; line-height: 1.6; }
+.counsel-ic { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: #e6f3f2; color: var(--teal); }
+
+/* Footer (2026-12-22): center details as label : value lines */
+.foot-in { grid-template-columns: 1fr !important; }
+.foot .foot-contact { text-align: left !important; font-size: 14.5px; opacity: .95; }
+.foot-line { display: flex; flex-wrap: wrap; gap: 4px 0; }
+.foot-line span + span::before { content: '|'; margin: 0 12px; opacity: .5; }
+.foot-line a { color: inherit; text-decoration: none; }
+.foot-line a:hover { text-decoration: underline; }
