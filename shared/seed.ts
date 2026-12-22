@@ -250,12 +250,19 @@ const ADDRESS_ZH_V1 = '京畿道安山市檀园区 원선로 11，4楼';
 export const MAP_URL = `https://map.naver.com/p/search/${encodeURIComponent('다문화행복센터')}`;
 
 /** Fill fields added after a data file was first created. */
+const DONATE = {
+  ko: '농협 301-0326-4184-71\n예금주: 다문화행복센터',
+  zh: '农协银行（NH） 301-0326-4184-71\n户名：다문화행복센터（多文化幸福中心）',
+};
+
 export function upgradeDb(db: DB): DB {
   if (!db.settings.story || [STORY_V1.ko, STORY_V2.ko].includes(db.settings.story.ko)) db.settings.story = { ...STORY };
   if (!db.settings.address?.ko) db.settings.address = { ...ADDRESS };
   else if (db.settings.address.zh === ADDRESS_ZH_V1) db.settings.address.zh = ADDRESS.zh;
   if (!db.settings.mapUrl) db.settings.mapUrl = MAP_URL;
   if (db.settings.blogId === undefined) db.settings.blogId = 'happy_multiculture';
+  // Donation account (Noah 2026-12-22: same NH account as program fees). Set once; staff edit it in 센터 정보.
+  if (db.settings.donateInfo === undefined) db.settings.donateInfo = { ...DONATE };
   return db;
 }
 
@@ -304,6 +311,7 @@ export function seed(opts: { preview: boolean }): DB {
       },
       story: { ...STORY },
       blogId: 'happy_multiculture',
+      donateInfo: { ...DONATE },
       directorName: '',
       directorTitle: { ko: '센터장', zh: '中心主任' },
     },

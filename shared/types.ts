@@ -267,6 +267,7 @@ export interface Settings {
   blogSyncedAt?: string;
   blogIgnored?: string[]; // blog posts staff deleted here, so they are not fetched again
   directorName: string;
+  donateInfo?: L10n; // 사랑의 후원 page: donation account text (account numbers get a copy button)
   regNo?: string; // 고유번호 (or 사업자등록번호), shown in the footer
   directorTitle: L10n;
   sealImage?: string;

@@ -42,6 +42,7 @@ export function AdminSettings() {
         ))}
         <button className="btn ghost" onClick={() => setS({ ...s, sns: [...s.sns, { label: '', url: '' }] })}>SNS 추가</button>
       </fieldset>
+      <L10nInput label="사랑의 후원 계좌 안내 (후원 페이지에 보여요. 계좌번호 옆에 복사 버튼이 붙어요)" value={s.donateInfo ?? { ko: '', zh: '' }} onChange={(v) => setS({ ...s, donateInfo: v })} area />
       <L10nInput label="인사말" value={s.greeting} onChange={(v) => setS({ ...s, greeting: v })} area />
       <fieldset className="l10n">
         <legend>검색 등록 (구글·네이버)</legend>

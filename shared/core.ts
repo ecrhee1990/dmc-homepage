@@ -1911,6 +1911,7 @@ export const handlers: Record<string, Handler> = {
       if (a.naverVerify !== undefined) s.naverVerify = code(a.naverVerify) || undefined;
       s.directorName = str(a.directorName, 40);
       if (a.regNo !== undefined) s.regNo = str(a.regNo, 40);
+      if (a.donateInfo !== undefined) s.donateInfo = l10n(a.donateInfo, 1000);
       s.directorTitle = l10n(a.directorTitle, 40);
       if (a.removeSeal) s.sealImage = undefined;
       if (typeof a.sealDataUrl === 'string' && a.sealDataUrl.startsWith('data:image/')) s.sealImage = await env.saveUpload(a.sealDataUrl);

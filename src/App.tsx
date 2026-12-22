@@ -12,6 +12,7 @@ import { PostList, PostView } from './pages/Posts';
 import Contact from './pages/Contact';
 import Gallery from './pages/Gallery';
 import Counsel from './pages/Counsel';
+import Donate from './pages/Donate';
 import { Login, Signup, FindAccount } from './pages/Auth';
 import MyPage from './pages/MyPage';
 import CertificateView from './pages/Certificate';
@@ -65,7 +66,7 @@ function Shell({ site, me, meLoaded, setMe, refreshSite }: Omit<AppState, 'lang'
   useEffect(() => {
     // Tab title per page (the server sets the same for search engines).
     const sec = loc.pathname.split('/')[2] ?? '';
-    const key = ['about', 'programs', 'news', 'life', 'gallery', 'contact'].includes(sec) ? `nav.${sec}` : sec === 'counsel' ? 'counsel.title' : '';
+    const key = ['about', 'programs', 'news', 'life', 'gallery', 'contact'].includes(sec) ? `nav.${sec}` : sec === 'counsel' ? 'counsel.title' : sec === 'donate' ? 'donate.title' : '';
     const name = lang === 'zh' ? '多文化幸福中心' : '다문화행복센터';
     document.title = key ? `${t(lang, key)} | ${name}` : `${name} · ${lang === 'zh' ? '다문화행복센터' : '多文化幸福中心'}`;
   }, [loc.pathname, lang]);
@@ -86,6 +87,7 @@ function Shell({ site, me, meLoaded, setMe, refreshSite }: Omit<AppState, 'lang'
           <Route path="gallery" element={<Gallery />} />
           <Route path="contact" element={<Contact />} />
           <Route path="counsel" element={<Counsel />} />
+          <Route path="donate" element={<Donate />} />
           <Route path="login" element={<Login />} />
           <Route path="signup" element={<Signup />} />
           <Route path="find" element={<FindAccount />} />
@@ -116,6 +118,7 @@ const NAV = [
   ['/life', 'nav.life'],
   ['/gallery', 'nav.gallery'],
   ['/counsel', 'nav.counsel'],
+  ['/donate', 'nav.donate'],
   ['/contact', 'nav.contact'],
 ] as const;
 
@@ -174,6 +177,7 @@ export function NavIcon({ name }: { name: string }) {
     case 'exchange': return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z" /></svg>;
     case 'senior': return <svg {...common}><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.5 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" /></svg>;
     case 'outreach': return <svg {...common}><rect x="3" y="4" width="18" height="11" rx="1.5" /><path d="M8 20l4-5 4 5" /><path d="M7 8h6M7 11h4" /></svg>;
+    case '/donate': return <svg {...common}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /><path d="M9.5 11.5h5M12 9v5" /></svg>;
     case '/counsel':
     case 'counsel': return <svg {...common}><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12z" /><path d="M8.5 11h.01M12 11h.01M15.5 11h.01" /></svg>;
     default: return <svg {...common}><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></svg>;
