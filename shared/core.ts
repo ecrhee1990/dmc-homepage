@@ -471,6 +471,7 @@ function cleanProgram(a: any, existing?: Program): Program {
     guardianRequired: !!a.guardianRequired,
     groupApply: a.groupApply ? true : undefined,
     peopleInfo: a.groupApply && a.peopleInfo ? true : undefined,
+    applyNote: a.applyNote?.ko?.trim() ? l10n(a.applyNote, 2000) : undefined,
     rideOptions: a.rideOptions?.ko?.trim() ? l10n(a.rideOptions, 1000) : undefined,
     peopleRecipients: a.groupApply && a.peopleInfo && (a.peopleRecipients?.ko || a.peopleRecipients?.zh) ? l10n(a.peopleRecipients, 300) : undefined,
     feePerPerson: Number(a.feePerPerson) > 0 ? Math.min(10_000_000, Math.round(Number(a.feePerPerson))) : undefined,

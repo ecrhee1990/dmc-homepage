@@ -198,6 +198,7 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
           <label className="field"><span className="field-l">1인 참가비 (원, 무료면 비워 두기)</span><input type="number" min={0} value={p.feePerPerson ?? ''} onChange={(e) => setP({ ...p, feePerPerson: e.target.value ? Number(e.target.value) : undefined })} /></label>
           <label className="field"><span className="field-l">정원 (명, 가족 단위면 어른+아이 모두 셈. 넘으면 대기자로 받아요)</span><input type="number" min={0} value={p.capacity ?? ''} onChange={(e) => setP({ ...p, capacity: e.target.value ? Number(e.target.value) : undefined })} /></label>
         </div>
+        <L10nInput label="신청서 맨 위 안내 (예: 버스 탑승 시간, 참가비에 포함되지 않는 것. 비우면 안 보여요)" value={p.applyNote ?? { ko: '', zh: '' }} onChange={set('applyNote')} area />
         <L10nInput label="오시는 방법 선택지 (한 줄에 하나, 한국어·중국어 줄 순서를 같게. 예: 안산역 2번 출구 탑승 / 자차로 직접 이동. 비우면 묻지 않아요)" value={p.rideOptions ?? { ko: '', zh: '' }} onChange={set('rideOptions')} area />
         {p.groupApply && (
           <>

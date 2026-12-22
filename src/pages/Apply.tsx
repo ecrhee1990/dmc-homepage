@@ -91,6 +91,7 @@ export default function Apply() {
       <Link to={path(`/programs/${p.id}`)} className="back">← {pick(p.title, lang)}</Link>
       <h1 className="h2">{t('apply.title')} · {pick(p.title, lang)}</h1>
       <QrBox src={qr} />
+      {pick(p.applyNote, lang) && <div className="apply-note pre">{pick(p.applyNote, lang)}</div>}
       <form className="form" onSubmit={submit} noValidate>
         {p.tracks.length > 0 && (
           <fieldset>

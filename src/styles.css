@@ -746,3 +746,4 @@ div.narrow { max-width: 760px; }
 .jchip { display: inline-block; padding: 2px 9px; margin: 2px 4px 2px 0; border-radius: 999px; background: #e6f3f2; color: var(--teal); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .joined-sum { margin: 4px 0 10px; }
 td.joined { max-width: 320px; }
+.apply-note { background: #fff6e8; border: 1px solid #f3d9b1; border-radius: 12px; padding: 12px 14px; margin: 8px 0 16px; line-height: 1.7; }
