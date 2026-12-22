@@ -212,7 +212,8 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
           </>
         )}
       </fieldset>
-      <L10nInput label="입금 안내 (신청한 사람에게만 보여요: 은행·계좌번호·예금주 등)" value={p.payInfo ?? { ko: '', zh: '' }} onChange={set('payInfo')} area />
+      <L10nInput label="입금 안내 (은행·계좌번호·예금주 등. 계좌번호 옆에 복사 버튼이 붙어요)" value={p.payInfo ?? { ko: '', zh: '' }} onChange={set('payInfo')} area />
+      <label className="check"><input type="checkbox" checked={!!p.payPublic} onChange={(e) => setP({ ...p, payPublic: e.target.checked })} /> 입금 계좌를 프로그램 소개 화면에도 보여 주기 (끄면 신청한 사람에게만 보여요)</label>
       <L10nInput label="신청자에게만 보이는 참여 정보 (Zoom 회의번호·비밀번호 등)" value={p.accessInfo ?? { ko: '', zh: '' }} onChange={set('accessInfo')} area />
       <p className="muted small">이 내용은 공개 화면에 나오지 않아요. 신청한 회원(대기 중·승인)의 마이페이지와 신청 완료 화면에만 보여요.</p>
       <fieldset className="l10n">

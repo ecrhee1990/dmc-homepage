@@ -1,3 +1,4 @@
+import { PayLines } from './Apply';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../App';
@@ -86,6 +87,13 @@ export default function ProgramDetail() {
                   <button className="btn ghost full" disabled={choices.length > 0 && !choice} onClick={() => start('login')}>{t('prog.loginApply')}</button>
                   {p.groupApply && <p className="muted small">{t('prog.familyOne')}</p>}
                 </>
+              )}
+              {p.payInfo && (
+                <div className="paybox small-box">
+                  <b>{t('pay.account')}</b>
+                  <PayLines info={pick(p.payInfo, lang)} />
+                  <p className="small">{t('pay.afterApply')}</p>
+                </div>
               )}
             </>
           ) : (

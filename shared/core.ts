@@ -471,6 +471,7 @@ function cleanProgram(a: any, existing?: Program): Program {
     guardianRequired: !!a.guardianRequired,
     groupApply: a.groupApply ? true : undefined,
     peopleInfo: a.groupApply && a.peopleInfo ? true : undefined,
+    payPublic: a.payPublic ? true : undefined,
     applyNote: a.applyNote?.ko?.trim() ? l10n(a.applyNote, 2000) : undefined,
     rideOptions: a.rideOptions?.ko?.trim() ? l10n(a.rideOptions, 1000) : undefined,
     peopleRecipients: a.groupApply && a.peopleInfo && (a.peopleRecipients?.ko || a.peopleRecipients?.zh) ? l10n(a.peopleRecipients, 300) : undefined,
@@ -524,7 +525,7 @@ export const handlers: Record<string, Handler> = {
       emailConfigured: env.emailConfigured,
       settings: siteSettings(db.settings),
       // accessInfo (Zoom number, password) never goes out with public data.
-      programs: sortPrograms(db.programs.filter((p) => p.status !== 'hidden')).map(({ accessInfo: _ai, wechatQr: _qr, wechatQrAt: _qa, wechatQrHash: _qh, posterHash: _ph, payInfo: _pi, ...rest }) => ({ ...rest, status: effectiveStatus(rest as Program, koreaDate(env.now())), past: isPastProgram(rest as Program, koreaDate(env.now())), seatsLeft: rest.capacity ? Math.max(0, rest.capacity - liveCount(db, rest.id)) : undefined })),
+      programs: sortPrograms(db.programs.filter((p) => p.status !== 'hidden')).map(({ accessInfo: _ai, wechatQr: _qr, wechatQrAt: _qa, wechatQrHash: _qh, posterHash: _ph, payInfo: _pi, ...rest }) => ({ ...rest, payInfo: rest.payPublic ? _pi : undefined, status: effectiveStatus(rest as Program, koreaDate(env.now())), past: isPastProgram(rest as Program, koreaDate(env.now())), seatsLeft: rest.capacity ? Math.max(0, rest.capacity - liveCount(db, rest.id)) : undefined })),
       posts: db.posts.filter((p) => p.published).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       photos: db.photos.filter((p) => p.public).sort((a, b) => a.order - b.order),
     }),

@@ -122,6 +122,7 @@ export default function Apply() {
                 <input value={party.kidsNote} onChange={(e) => setParty({ ...party, kidsNote: e.target.value })} />
               </Field>
             )}
+            {!!p.feePerPerson && p.payInfo && <div className="paybox small-box"><b>{t('pay.account')}</b><PayLines info={pick(p.payInfo, lang)} /><p className="small">{t('pay.afterApply')}</p></div>}
             {!!p.feePerPerson && <p className="party-total">{t('party.total')}: <b>{t('party.won', { n: ((Number(party.adults) + Number(party.kids)) * p.feePerPerson).toLocaleString() })}</b> <small className="muted">({t('party.people', { n: Number(party.adults) + Number(party.kids) })} × {t('party.won', { n: p.feePerPerson.toLocaleString() })})</small></p>}
           </fieldset>
         )}
@@ -250,7 +251,31 @@ export function PayBox({ amount, info, paid }: { amount: number; info: string; p
     <div className="paybox">
       {amount > 0 && <p className="party-total">{t('party.total')}: <b>{t('party.won', { n: amount.toLocaleString() })}</b>{paid !== undefined && <span className={`badge ${paid ? 'st-approved' : 'st-pending'}`}>{t(paid ? 'party.paid' : 'party.unpaid')}</span>}</p>}
       {!paid && <p className="small">{t('party.payNow')}</p>}
-      <p className="pre">{info}</p>
+      <PayLines info={info} />
+    </div>
+  );
+}
+
+const ACCOUNT_RE = /\d{2,6}(?:-\d{2,8}){1,4}/;
+/** Payment text, line by line; a line with an account number gets a copy button (copies the digits only). */
+export function PayLines({ info }: { info: string }) {
+  const { t } = useApp();
+  const [copied, setCopied] = useState('');
+  return (
+    <div className="paylines">
+      {info.split('\n').map((line, i) => {
+        const m = ACCOUNT_RE.exec(line);
+        if (!m) return <p key={i}>{line}</p>;
+        const digits = m[0].replace(/\D/g, '');
+        return (
+          <p key={i} className="payline-acct">
+            <span>{line.slice(0, m.index)}<b className="acct">{m[0]}</b>{line.slice(m.index + m[0].length)}</span>
+            <button type="button" className="btn small" onClick={() => navigator.clipboard?.writeText(digits).then(() => { setCopied(digits); setTimeout(() => setCopied(''), 2500); }, () => {})}>
+              {copied === digits ? t('pay.copied') : t('pay.copy')}
+            </button>
+          </p>
+        );
+      })}
     </div>
   );
 }

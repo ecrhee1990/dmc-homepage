@@ -747,3 +747,8 @@ div.narrow { max-width: 760px; }
 .joined-sum { margin: 4px 0 10px; }
 td.joined { max-width: 320px; }
 .apply-note { background: #fff6e8; border: 1px solid #f3d9b1; border-radius: 12px; padding: 12px 14px; margin: 8px 0 16px; line-height: 1.7; }
+.paylines p { margin: 4px 0; }
+.payline-acct { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.payline-acct .acct { font-size: 1.15em; letter-spacing: .02em; }
+.paybox.small-box { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #f3faf9; border: 1px solid var(--line); text-align: left; }
+.paybox.small-box > b { display: block; margin-bottom: 4px; }

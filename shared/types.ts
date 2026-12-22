@@ -72,6 +72,7 @@ export interface Program {
   createdAt?: string; // when the program was first saved (newest is listed first)
   updatedAt?: string; // last save; an editor that opened an older copy cannot overwrite it
   peopleInfo?: boolean; // ask each participant's ID name, birth date, sex and ID number (needs groupApply)
+  payPublic?: boolean; // also show payInfo (bank account) on the public program page
   applyNote?: L10n; // shown at the top of the apply form (e.g. bus time, what the fee does not cover)
   rideOptions?: L10n; // how the family comes (one choice per line, KO and ZH lines in the same order), e.g. 안산역 탑승 / 자차
   peopleRecipients?: L10n; // who gets the participant list (e.g. venue, insurer), shown in the consent
