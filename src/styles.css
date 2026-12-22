@@ -762,3 +762,19 @@ td.joined { max-width: 320px; }
 .donate-card h2 { margin-top: 0; }
 .donate-card .acct { font-size: 1.4em; color: var(--teal); }
 .donate-thanks { text-align: center; font-size: 19px; font-weight: 700; color: var(--teal); margin: 28px 0 8px; }
+
+/* Footer, dark and plain (Noah 2026-12-22): name box, details, links; no logo */
+.foot.foot-dark { background: #1b1b1b; color: #b9b9b9; margin-top: 40px; }
+.foot.foot-dark::before { display: none; }
+.foot-dark .foot-in { display: block; padding: 40px max(5vw, 16px) 44px; font-size: 14.5px; }
+.foot-dark .foot-name { display: inline-flex; gap: 8px; align-items: center; border: 1px solid #555; padding: 10px 22px; color: #fff; font-weight: 800; font-size: 17px; margin-bottom: 22px; }
+.foot-dark .foot-contact { text-align: left !important; opacity: 1; }
+.foot-dark .foot-line { margin: 0 0 10px; }
+.foot-dark .foot-line span + span::before { color: #555; opacity: 1; }
+.foot-dark .foot-sub { margin: 4px 0 10px; color: #8d8d8d; }
+.foot-dark .foot-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0; margin: 0; }
+.foot-dark .foot-app { padding: 0; line-height: inherit; }
+.foot-dark .foot-links > * + *::before { content: '|'; margin: 0 12px; color: #555; }
+.foot-dark .foot-links a, .foot-dark .foot-app { color: #cfcfcf; text-decoration: none; font: inherit; }
+.foot-dark .foot-links a:hover, .foot-dark .foot-app:hover { color: #fff; text-decoration: underline; }
+.foot-dark b { color: #fff; }

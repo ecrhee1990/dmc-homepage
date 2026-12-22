@@ -20,7 +20,6 @@ import InstallApp, { isStandalone, showInstallCard } from './components/InstallA
 import Admin from './admin/Admin';
 import emblemUrl from './assets/logo-emblem.webp';
 import fullLogoUrl from './assets/logo-full.webp';
-import lightLogoUrl from './assets/logo-full-light.webp';
 export { fullLogoUrl };
 
 interface AppState {
@@ -269,19 +268,18 @@ function Layout({ children }: { children: ReactNode }) {
       {!IS_ARTIFACT && isHome && <InstallApp top />}
       <main id="main">{site ? children : <p className="band">{tr('loading')}</p>}</main>
       {!IS_ARTIFACT && !isHome && <InstallApp />}
-      <footer className="foot no-print">
+      <footer className="foot foot-dark no-print">
         <div className="foot-in">
-          <div className="foot-brand">
-            <img src={lightLogoUrl} alt={`${tr('center')} 로고`} className="foot-logo" width={96} height={123} />
-            <div>
-            <b>{tr('center')}</b> · {lang === 'ko' ? '多文化幸福中心' : '다문화행복센터'}
-            <p>{tr('footer.rights')}</p>
-            </div>
-          </div>
+          <div className="foot-name"><span aria-hidden>⌂</span> {tr('center')}</div>
           <div className="foot-contact">
             <FootInfo />
-            {!IS_ARTIFACT && !isStandalone() && <p><button className="linklike foot-app" onClick={showInstallCard}>{tr('app.footer')}</button></p>}
           </div>
+          <p className="foot-sub">{tr('center')} · {lang === 'ko' ? '多文化幸福中心' : '다문화행복센터'} · Multicultural Happy Center</p>
+          <p className="foot-links">
+            <Link to={path('/contact')}>{tr('nav.contact')}</Link>
+            <Link to={path('/donate')}>{tr('nav.donate')}</Link>
+            {!IS_ARTIFACT && !isStandalone() && <button className="linklike foot-app" onClick={showInstallCard}>{tr('app.footer')}</button>}
+          </p>
         </div>
       </footer>
     </>
