@@ -257,5 +257,16 @@
     }
    }
   ]
+ },
+ {
+  "key": "winter-camp-2027-cap50",
+  "programUpdates": [
+   {
+    "id": "winter-family-camp-2027",
+    "set": {
+     "capacity": 50
+    }
+   }
+  ]
  }
 ]
