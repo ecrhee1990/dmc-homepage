@@ -1,13 +1,20 @@
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from '../App';
 import { Empty, PhotoFigure, photoSrc } from '../components/ui';
 import { fmtDate, pick } from '../i18n';
+
+/** Old /life/:id addresses: 생활정보 is now a tab of 센터 소식. */
+export function LifeRedirect() {
+  const { id } = useParams();
+  const { path } = useApp();
+  return <Navigate to={path(id ? `/news/${id}` : '/news?type=life')} replace />;
+}
 
 export function PostList({ kind }: { kind: 'news' | 'life' }) {
   const { site, lang, t, path } = useApp();
   const [sp] = useSearchParams();
   const want = sp.get('type');
-  const tab = kind === 'news' ? (want === 'review' || want === 'blog' ? want : 'notice') : 'life';
+  const tab = kind === 'news' ? (want === 'review' || want === 'blog' || want === 'life' ? want : 'notice') : 'life';
   const blogId = site!.settings.blogId;
   const posts = site!.posts.filter((p) => p.type === tab);
   return (
@@ -19,8 +26,10 @@ export function PostList({ kind }: { kind: 'news' | 'life' }) {
           <Link to={path('/news')} className={tab === 'notice' ? 'on' : ''}>{t('news.notice')}</Link>
           <Link to={path('/news?type=review')} className={tab === 'review' ? 'on' : ''}>{t('news.review')}</Link>
           {blogId && <Link to={path('/news?type=blog')} className={tab === 'blog' ? 'on' : ''}>{t('news.blog')}</Link>}
+          <Link to={path('/news?type=life')} className={tab === 'life' ? 'on' : ''}>{t('life.title')}</Link>
         </nav>
       )}
+      {tab === 'life' && <p className="muted">{t('life.lead')}</p>}
       {tab === 'blog' && blogId && (
         <p className="muted">{t('news.blogLead')} <a href={`https://blog.naver.com/${blogId}`} target="_blank" rel="noopener noreferrer">{t('news.blogAll')} ↗</a></p>
       )}
@@ -31,7 +40,7 @@ export function PostList({ kind }: { kind: 'news' | 'life' }) {
             const thumb = site!.photos.find((ph) => ph.id === firstId && ph.src);
             return (
             <li key={p.id} className={thumb ? 'has-thumb' : ''}>
-              <Link to={path(`/${kind}/${p.id}`)}>
+              <Link to={path(`/news/${p.id}`)}>
                 {thumb && <img className="thumb" src={photoSrc(thumb.src!)} alt="" loading="lazy" />}
                 <b>{pick(p.title, lang)}</b>
                 <span className="excerpt">{stripMarks(pick(p.body, lang)).slice(0, 80)}</span>
@@ -64,7 +73,7 @@ export function PostView({ kind }: { kind: 'news' | 'life' }) {
   const missingZh = lang === 'zh' && !p.body.zh;
   return (
     <article className="band narrow">
-      <Link to={path(`/${kind}${p.type === 'blog' ? '?type=blog' : p.type === 'review' ? '?type=review' : ''}`)} className="back">← {t('post.back')}</Link>
+      <Link to={path(`/news${p.type === 'blog' ? '?type=blog' : p.type === 'review' ? '?type=review' : p.type === 'life' ? '?type=life' : ''}`)} className="back">← {t('post.back')}</Link>
       <h1 className="h2">{pick(p.title, lang)}</h1>
       <time className="muted">{fmtDate(p.createdAt)}</time>
       {missingZh && <p className="muted">{t('post.noZh')}</p>}

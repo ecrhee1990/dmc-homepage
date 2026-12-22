@@ -8,7 +8,7 @@ import About from './pages/About';
 import Programs from './pages/Programs';
 import ProgramDetail from './pages/ProgramDetail';
 import Apply from './pages/Apply';
-import { PostList, PostView } from './pages/Posts';
+import { LifeRedirect, PostList, PostView } from './pages/Posts';
 import Contact from './pages/Contact';
 import Gallery from './pages/Gallery';
 import Counsel from './pages/Counsel';
@@ -82,8 +82,8 @@ function Shell({ site, me, meLoaded, setMe, refreshSite }: Omit<AppState, 'lang'
           <Route path="programs/:id/apply" element={<Apply />} />
           <Route path="news" element={<PostList kind="news" />} />
           <Route path="news/:id" element={<PostView kind="news" />} />
-          <Route path="life" element={<PostList kind="life" />} />
-          <Route path="life/:id" element={<PostView kind="life" />} />
+          <Route path="life" element={<LifeRedirect />} />
+          <Route path="life/:id" element={<LifeRedirect />} />
           <Route path="gallery" element={<Gallery />} />
           <Route path="contact" element={<Contact />} />
           <Route path="counsel" element={<Counsel />} />
@@ -115,7 +115,6 @@ const NAV = [
   ['/about', 'nav.about'],
   ['/programs', 'nav.programs'],
   ['/news', 'nav.news'],
-  ['/life', 'nav.life'],
   ['/gallery', 'nav.gallery'],
   ['/counsel', 'nav.counsel'],
   ['/donate', 'nav.donate'],

@@ -7,7 +7,6 @@ const PAGE: Record<string, L10n> = {
   about: { ko: '센터 소개', zh: '中心介绍' },
   programs: { ko: '프로그램', zh: '项目课程' },
   news: { ko: '센터 소식', zh: '中心新闻' },
-  life: { ko: '생활정보', zh: '生活信息' },
   gallery: { ko: '갤러리', zh: '活动相册' },
   contact: { ko: '오시는 길·문의', zh: '交通·联系' },
   counsel: { ko: '상담 (비자·법률·심리·부동산)', zh: '咨询（签证·法律·心理·房产）' },
@@ -47,7 +46,7 @@ function pageInfo(db: DB, lang: Lang, rest: string[]): PageInfo | null {
     const text = [pick(p.summary, lang), pick(p.description, lang), pick(p.target, lang), pick(p.schedule, lang)].filter(Boolean).join(' ');
     return { title: `${pick(p.title, lang)} | ${name}`, desc: cut(text, 160), body: wrap(pick(p.title, lang), cut(text, 1200)), image: (lang === 'zh' && p.posterZh) || p.poster };
   }
-  if ((sec === 'news' || sec === 'life') && id) {
+  if (sec === 'news' && id) {
     const p = db.posts.find((x) => x.id === id && x.published);
     if (!p) return null;
     const firstPhoto = p.photoIds.map((pid) => db.photos.find((ph) => ph.id === pid && ph.public && ph.src)).find(Boolean);
@@ -56,8 +55,7 @@ function pageInfo(db: DB, lang: Lang, rest: string[]): PageInfo | null {
   const label = PAGE[sec][lang];
   let extra = '';
   if (sec === 'programs') extra = list(progs.map((p) => ({ href: `/${lang}/programs/${p.id}`, title: pick(p.title, lang), text: pick(p.summary, lang) })));
-  if (sec === 'news') extra = list(posts(['notice', 'review', 'blog']).slice(0, 30).map((p) => ({ href: `/${lang}/news/${p.id}`, title: pick(p.title, lang) })));
-  if (sec === 'life') extra = list(posts(['life']).slice(0, 30).map((p) => ({ href: `/${lang}/life/${p.id}`, title: pick(p.title, lang), text: pick(p.body, lang) })));
+  if (sec === 'news') extra = list(posts(['notice', 'review', 'blog', 'life']).slice(0, 30).map((p) => ({ href: `/${lang}/news/${p.id}`, title: pick(p.title, lang) })));
   if (sec === 'about') extra = `<p>${esc(cut(pick(db.settings.story, lang), 1500))}</p><p>${esc(OUTREACH[lang])}</p>`;
   if (sec === 'contact') extra = `<p>${esc(pick(db.settings.address, lang))}</p>`;
   return { title: `${label} | ${name}`, desc: DESC[lang], body: wrap(label, DESC[lang], extra) };
@@ -112,7 +110,7 @@ export function robotsTxt(origin: string) {
 export function sitemapXml(db: DB, origin: string) {
   const paths: { p: string; d?: string }[] = [{ p: '' }, ...Object.keys(PAGE).map((k) => ({ p: `/${k}` }))];
   for (const p of db.programs.filter((x) => x.status !== 'hidden')) paths.push({ p: `/programs/${p.id}` });
-  for (const p of db.posts.filter((x) => x.published && x.type !== 'blog')) paths.push({ p: `/${p.type === 'life' ? 'life' : 'news'}/${p.id}`, d: p.updatedAt || p.createdAt });
+  for (const p of db.posts.filter((x) => x.published && x.type !== 'blog')) paths.push({ p: `/news/${p.id}`, d: p.updatedAt || p.createdAt });
   const urls = paths.flatMap(({ p, d }) => (['ko', 'zh'] as const).map((l) =>
     `<url><loc>${origin}/${l}${p}</loc>${d ? `<lastmod>${d.slice(0, 10)}</lastmod>` : ''}<xhtml:link rel="alternate" hreflang="ko" href="${origin}/ko${p}"/><xhtml:link rel="alternate" hreflang="zh-Hans" href="${origin}/zh${p}"/></url>`));
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>\n`;

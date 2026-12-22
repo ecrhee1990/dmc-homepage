@@ -256,6 +256,9 @@ if (existsSync(dist)) {
   const build = /assets\/index-[^"']+\.js/.exec(indexHtml)?.[0] ?? '';
   app.get('/api/build', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ build }); });
   app.get('/', (_req, res) => res.redirect(301, '/ko'));
+  // 생활정보 was merged into 센터 소식 (Noah 2026-12-22): old addresses move there.
+  app.get(/^\/(ko|zh)\/life\/?$/, (req, res) => res.redirect(301, `/${req.params[0]}/news?type=life`));
+  app.get(/^\/(ko|zh)\/life\/([a-z0-9-]+)\/?$/, (req, res) => res.redirect(301, `/${req.params[0]}/news/${req.params[1]}`));
   // Hashed bundles never change; pages must always be checked so a new deploy shows at once.
   app.use(express.static(dist, { index: false, setHeaders: (res, file) => {
     if (/[\\/]assets[\\/]/.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
