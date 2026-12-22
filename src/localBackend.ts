@@ -39,6 +39,9 @@ const env: Env = {
   randomId: () => rand(12),
   randomCode: () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0'),
   saveUpload: async (dataUrl) => dataUrl,
+  // Preview only (test data in this browser): not real encryption.
+  sealId: (plain) => `preview:${plain}`,
+  openId: (sealed) => sealed.replace(/^preview:/, ''),
   now: () => Date.now(),
 };
 

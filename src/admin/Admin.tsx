@@ -85,7 +85,57 @@ interface AdminApp {
   region?: { code: string; detail?: string };
   trackIds: string[];
   party?: { adults: number; kids: number; kidsNote: string }; amount?: number; paidAt?: string; paidBy?: 'bank' | 'staff';
+  people?: PersonView[]; idsDeletedAt?: string; ride?: L10n;
   member: { id: string; name: string; nameZh?: string; username: string; phone: string; email?: string; wechatId?: string; koreanLevel?: string } | null;
+}
+
+interface PersonView { name: string; birth: string; sex: 'M' | 'F'; nat: 'kr' | 'foreign'; idMask?: string; idNone?: boolean; hasId?: boolean }
+const SEX_KO = { M: '남', F: '여' } as const;
+const NAT_KO = { kr: '내국인', foreign: '외국인' } as const;
+const idText = (x: PersonView) => (x.idNone ? '번호 없음' : x.hasId ? x.idMask ?? '' : '삭제됨');
+
+/** People lists for a camp: venue list (all staff) and, for 최고관리자, the insurance list with full ID numbers. */
+function PeoplePanel({ program, apps, isSuper, onChange }: { program: Program; apps: AdminApp[]; isSuper: boolean; onChange: () => void }) {
+  const { run, busy, error } = useAction();
+  const [msg, setMsg] = useState('');
+  const live = apps.filter((a) => a.people?.length && ['pending', 'approved', 'completed'].includes(a.status));
+  const n = live.reduce((s, a) => s + a.people!.length, 0);
+  const left = live.reduce((s, a) => s + a.people!.filter((x) => x.hasId).length, 0);
+  const rideMap = new Map<string, { fam: number; ppl: number }>();
+  for (const a of live) if (a.ride) { const v = rideMap.get(a.ride.ko) ?? { fam: 0, ppl: 0 }; v.fam++; v.ppl += a.people!.length; rideMap.set(a.ride.ko, v); }
+  const rides = [...rideMap];
+  const venue = () => downloadCsv(`참가자명단_${program.title.ko}`.replace(/[\\/:*?"<>|\s]+/g, ''), [
+    ['번호', '가족 대표', '연락처', '이름(신분증)', '생년월일', '성별', '구분', '오시는 방법', '상태', '입금'],
+    ...live.flatMap((a) => a.people!.map((x) => [0, a.member?.name, a.member ? phoneFmt(a.member.phone) : '', x.name, x.birth, SEX_KO[x.sex], NAT_KO[x.nat], a.ride?.ko ?? '', ST_KO[a.status], a.paidAt ? '확인' : '미확인'])).map((r, i) => { r[0] = i + 1; return r; }),
+  ]);
+  const insurance = async () => {
+    const r = await run(() => call<{ rows: { family: string; phone: string; name: string; birth: string; sex: 'M' | 'F'; nat: 'kr' | 'foreign'; id: string; idNone: boolean; deleted: boolean; status: string; paid: boolean }[] }>('programPeopleIds', { programId: program.id }));
+    if (!r) return;
+    downloadCsv(`보험명단_${program.title.ko}`.replace(/[\\/:*?"<>|\s]+/g, ''), [
+      ['번호', '이름(신분증)', '생년월일', '성별', '구분', '주민/외국인등록번호', '가족 대표', '연락처', '상태', '입금'],
+      ...r.rows.map((x, i) => [i + 1, x.name, x.birth, SEX_KO[x.sex], NAT_KO[x.nat], x.idNone ? '번호 없음' : x.deleted ? '삭제됨' : x.id, x.family, phoneFmt(x.phone), ST_KO[x.status] ?? x.status, x.paid ? '확인' : '미확인']),
+    ]);
+    setMsg('보험 명단을 내려받았어요. 보험 가입이 끝나면 내려받은 파일을 컴퓨터에서 지우고, 아래 ‘등록번호 모두 지우기’를 눌러 주세요.');
+  };
+  const wipe = async () => {
+    if (!window.confirm(`‘${program.title.ko}’ 참가자의 주민·외국인등록번호를 모두 지울까요? 되돌릴 수 없어요.`)) return;
+    const r = await run(() => call<{ deleted: number }>('deleteProgramIds', { programId: program.id }));
+    if (r) { setMsg(`등록번호 ${r.deleted}개를 지웠어요.`); onChange(); }
+  };
+  return (
+    <div className="people-panel">
+      <b>참가자 명단</b> <span className="muted small">참가자 {n}명 · 등록번호 저장 {left}명</span>
+      {rides.length > 0 && <p className="small">오시는 방법: {rides.map(([k, v]) => `${k} ${v.fam}가정 ${v.ppl}명`).join(' · ')}</p>}
+      <div className="row">
+        <button className="btn ghost" onClick={venue} disabled={!n}>시설용 명단 내려받기 (이름·생년월일·성별)</button>
+        {isSuper && <button className="btn ghost" onClick={insurance} disabled={busy || !n}>보험 명단 내려받기 (등록번호 포함)</button>}
+        {isSuper && <button className="btn ghost danger" onClick={wipe} disabled={busy || !left}>등록번호 모두 지우기</button>}
+      </div>
+      <p className="muted small">등록번호는 최고 관리자만 내려받을 수 있고, 내려받을 때마다 기록돼요. {program.runEnd ? `운영 끝나는 날(${program.runEnd})에서 7일이 지나면 자동으로 지워져요.` : '운영 끝나는 날이 없어 자동 삭제가 되지 않아요. 프로그램 편집에서 정해 주세요.'}</p>
+      <Alert kind="error">{error}</Alert>
+      {msg && <Alert kind="ok">{msg}</Alert>}
+    </div>
+  );
 }
 
 const STATUSES = ['pending', 'approved', 'waitlist', 'rejected', 'cancelled', 'completed'];
@@ -95,20 +145,20 @@ const LVL: Record<string, string> = { none: '처음', beginner: '초급', interm
 export const phoneFmt = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3');
 
 function Applications() {
-  const { site } = useApp();
+  const { site, me } = useApp();
   const [sp] = useSearchParams();
   const [filter, setFilter] = useState({ programId: sp.get('program') ?? '', trackId: '', status: sp.get('program') ? '' : 'pending', q: '', region: '' });
   const { data, reload } = useLoad<AdminApp[]>('adminApplications', filter, [filter.programId, filter.trackId, filter.status, filter.q, filter.region]);
   const programs = useLoad<Program[]>('adminPrograms').data ?? site!.programs;
   const prog = programs.find((p) => p.id === filter.programId);
   const download = () => {
-    const head = ['프로그램', '반', '참여자', '신청인', '중국어 이름', '아이디', '휴대전화', '이메일', '위챗 ID', '사는 지역', '한국어 수준', '상태', '신청일', '사진 게시', '남긴 말', '어른', '아이', '아이 나이', '금액(원)', '입금'];
+    const head = ['프로그램', '반', '참여자', '신청인', '중국어 이름', '아이디', '휴대전화', '이메일', '위챗 ID', '사는 지역', '한국어 수준', '상태', '신청일', '사진 게시', '남긴 말', '어른', '아이', '아이 나이', '금액(원)', '입금', '오시는 방법'];
     const name = ['신청자', prog?.title.ko, prog?.tracks.find((t) => t.id === filter.trackId)?.name.ko, filter.status && ST_KO[filter.status]].filter(Boolean).join('_').replace(/[\\/:*?"<>|\s]+/g, '');
     downloadCsv(name, [head, ...(data ?? []).map((a) => [
       a.programTitle.ko, a.trackNames.map((n) => n.ko).join(', '), a.participantName, a.member?.name, a.member?.nameZh, a.member?.username,
       a.member ? phoneFmt(a.member.phone) : '', a.member?.email, a.member?.wechatId, regionText(a.region), a.member?.koreanLevel ? LVL[a.member.koreanLevel] : '',
       ST_KO[a.status] ?? a.status, fmtDate(a.createdAt), a.photoOk ? '동의' : '비동의', a.memo,
-      a.party?.adults ?? '', a.party?.kids ?? '', a.party?.kidsNote ?? '', a.amount || '', a.party ? (a.paidAt ? '확인' : '미확인') : '',
+      a.party?.adults ?? '', a.party?.kids ?? '', a.party?.kidsNote ?? '', a.amount || '', a.party ? (a.paidAt ? '확인' : '미확인') : '', a.ride?.ko ?? '',
     ])]);
   };
   const { run, busy, error } = useAction();
@@ -151,6 +201,7 @@ function Applications() {
         </div>
       )}
       {sum.fam > 0 && <BankPanel apps={data ?? []} onChange={reload} />}
+      {prog?.peopleInfo && data && <PeoplePanel program={prog} apps={data} isSuper={me?.role === 'super'} onChange={reload} />}
       {sum.fam > 0 && <p className="party-sum">가족 신청 {sum.fam}가정 · 어른 {sum.ad}명 · 아이 {sum.kid}명 (모두 {sum.ad + sum.kid}명){sum.won > 0 && <> · 참가비 합계 {sum.won.toLocaleString()}원 · 입금 확인 {sum.paid}/{sum.fam}</>} <span className="muted small">(대기자·취소·반려 제외)</span></p>}
       {!data ? <p>불러오는 중…</p> : data.length === 0 ? <Empty>해당하는 신청이 없어요.</Empty> : (
         <ul className="admin-list">
@@ -168,6 +219,8 @@ function Applications() {
                 {a.member?.koreanLevel && (<><dt>한국어</dt><dd>{LVL[a.member.koreanLevel]}</dd></>)}
                 <dt>신청일</dt><dd>{fmtDate(a.createdAt)} · 사진 게시 {a.photoOk ? '동의' : <b className="no-photo">비동의</b>}</dd>
                 {a.party && (<><dt>참석 인원</dt><dd>어른 {a.party.adults}명 · 아이 {a.party.kids}명{a.party.kidsNote ? ` (${a.party.kidsNote})` : ''} · 모두 {a.party.adults + a.party.kids}명</dd></>)}
+                {a.ride && (<><dt>오시는 방법</dt><dd>{a.ride.ko}</dd></>)}
+                {a.people && a.people.length > 0 && (<><dt>참가자</dt><dd><ul className="plain people-list">{a.people.map((x, i) => <li key={i}>{x.name} · {x.birth} · {SEX_KO[x.sex]} · {NAT_KO[x.nat]} · {idText(x)}</li>)}</ul></dd></>)}
                 {a.party && !!a.amount && (<><dt>참가비</dt><dd>{a.amount.toLocaleString()}원 · {a.paidAt ? <b className="paid">입금 확인 ({fmtDate(a.paidAt)}{a.paidBy === 'bank' ? ' · 통장 자동' : ''})</b> : <b className="no-photo">입금 확인 전</b>} <button className="btn ghost small" disabled={busy} onClick={() => setPaid(a.id, !a.paidAt)}>{a.paidAt ? '입금 확인 취소' : '입금 확인'}</button></dd></>)}
                 {a.memo && (<><dt>남긴 말</dt><dd>{a.memo}</dd></>)}
                 {a.statusNote && (<><dt>안내</dt><dd>{a.statusNote}</dd></>)}

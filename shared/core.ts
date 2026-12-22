@@ -3,7 +3,7 @@
 // same code against test data in localStorage.
 import { CITIES, REGIONS, REGION_WRITE_IN, regionMatches, regionText } from './regions';
 import type {
-  SmsCampaign, BankTx,
+  SmsCampaign, BankTx, Person,
   Broadcast, PushSub,
   MemberTag,
   ProgramStatus,
@@ -13,6 +13,8 @@ import type {
   Role, Settings, SiteInfo, VerifyState, VolunteerLog,
 } from './types';
 import { seed } from './seed';
+import { ID_KEEP_DAYS, idProblem, rideChoices } from './ids';
+export { ID_KEEP_DAYS, idProblem };
 import { blogFeedUrl, isBlogId, parseNaverRss, type BlogItem } from './blog';
 import { blogPostViewUrl, parseBlogPostHtml, parseBlogUrl } from './blogPost';
 
@@ -35,6 +37,9 @@ export interface Env {
   /** Fetch a public image (server only) and return it as a data URL. */
   fetchImage?(url: string): Promise<string>;
   now(): number;
+  /** Encrypt / decrypt an ID number (주민·외국인등록번호). Server keeps the key outside the data file. */
+  sealId?(plain: string): string;
+  openId?(sealed: string): string;
   /** Send a push message to these subscriptions (server only). Gone subscriptions are removed by the server. */
   sendPush?(subs: PushSub[], payload: { title: string; body: string; url: string; tag?: string }): Promise<{ ok: number; failed: string[] }>;
 }
@@ -289,6 +294,51 @@ function liveCount(db: DB, programId: string) {
     .reduce((n, x) => n + (x.party ? x.party.adults + x.party.kids : 1), 0);
 }
 
+// ---------- participant details and ID numbers ----------
+function cleanPeople(c: Ctx, raw: unknown, count: number): Person[] {
+  if (!Array.isArray(raw) || raw.length !== count) throw new AppError('people_required');
+  if (!c.env.sealId) throw new AppError('id_store_unavailable', 503);
+  const today = koreaDate(c.env.now());
+  return raw.map((x: any, i: number) => {
+    const name = str(x?.name, 60);
+    const birth = isDate(x?.birth) && new Date(`${x.birth}T00:00:00Z`).toISOString().startsWith(x.birth) && x.birth <= today && x.birth >= '1900-01-01' ? x.birth : '';
+    const sex = x?.sex === 'M' || x?.sex === 'F' ? x.sex : '';
+    const nat = x?.nat === 'kr' || x?.nat === 'foreign' ? x.nat : '';
+    if (!name || !birth || !sex || !nat) throw new AppError(`people_row_${i + 1}`);
+    if (nat === 'foreign' && x?.idNone) return { name, birth, sex, nat, idNone: true };
+    const digits = String(x?.id ?? '').replace(/\D/g, '');
+    const bad = idProblem(digits, birth, sex, nat);
+    if (bad) throw new AppError(`${bad}_${i + 1}`);
+    return { name, birth, sex, nat, idEnc: c.env.sealId!(digits), idMask: `${digits.slice(0, 6)}-${digits[6]}******` };
+  });
+}
+
+function wipeIds(app: Application, at: string): number {
+  let n = 0;
+  for (const p of app.people ?? []) if (p.idEnc) { delete p.idEnc; n++; }
+  if (n) app.idsDeletedAt = at;
+  return n;
+}
+
+
+/** Wipes ID numbers of programs that ended ID_KEEP_DAYS days ago. Called by the server every hour. */
+export function purgeOldIds(db: DB, now: number): number {
+  const today = koreaDate(now);
+  let total = 0;
+  for (const p of db.programs) {
+    if (!p.runEnd) continue;
+    const limit = new Date(Date.parse(p.runEnd) + ID_KEEP_DAYS * 86400_000).toISOString().slice(0, 10);
+    if (today <= limit) continue;
+    let n = 0;
+    for (const a of db.applications) if (a.programId === p.id) n += wipeIds(a, new Date(now).toISOString());
+    if (n) { (db.idLog ??= []).push({ at: new Date(now).toISOString(), by: 'auto', programId: p.id, action: 'auto-delete', count: n }); total += n; }
+  }
+  return total;
+}
+
+/** Application states that count as having taken part in a program. */
+const JOINED: AppStatus[] = ['approved', 'completed'];
+
 function appView(db: DB, a: Application) {
   const p = db.programs.find((x) => x.id === a.programId);
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10); // Korea date
@@ -298,8 +348,10 @@ function appView(db: DB, a: Application) {
   // Photo consent in force: the member's later choice on My Page wins over the one given when applying.
   const m = db.members.find((x) => x.id === a.memberId);
   const photoOk = m && m.consents.photoAt > a.createdAt ? m.consents.photo : a.consents.photo;
+  const { people, ...rest } = a;
   return {
-    ...a,
+    ...rest,
+    people: people?.map(({ idEnc, ...x }) => ({ ...x, hasId: !!idEnc })),
     programTitle: p?.title ?? { ko: '', zh: '' },
     trackNames: (p?.tracks ?? []).filter((t) => a.trackIds.includes(t.id)).map((t) => t.name),
     participantName: participantName(db, a),
@@ -405,6 +457,7 @@ function cleanProgram(a: any, existing?: Program): Program {
     wechatQrAt: a.wechatQrRemove ? undefined : existing?.wechatQrAt,
     wechatQrHash: existing?.wechatQrHash,
     poster: a.posterRemove ? undefined : existing?.poster,
+    posterZh: a.posterRemove ? undefined : existing?.posterZh,
     cardPhotoId: str(a.cardPhotoId, 40) || undefined,
     posterHash: existing?.posterHash, // kept so a repo poster file is not applied again over staff changes
     tracks: Array.isArray(a.tracks)
@@ -417,6 +470,9 @@ function cleanProgram(a: any, existing?: Program): Program {
       : [],
     guardianRequired: !!a.guardianRequired,
     groupApply: a.groupApply ? true : undefined,
+    peopleInfo: a.groupApply && a.peopleInfo ? true : undefined,
+    rideOptions: a.rideOptions?.ko?.trim() ? l10n(a.rideOptions, 1000) : undefined,
+    peopleRecipients: a.groupApply && a.peopleInfo && (a.peopleRecipients?.ko || a.peopleRecipients?.zh) ? l10n(a.peopleRecipients, 300) : undefined,
     feePerPerson: Number(a.feePerPerson) > 0 ? Math.min(10_000_000, Math.round(Number(a.feePerPerson))) : undefined,
     payInfo: a.payInfo?.ko || a.payInfo?.zh ? l10n(a.payInfo, 1000) : undefined,
     capacity: Number(a.capacity) > 0 ? Math.min(100_000, Math.round(Number(a.capacity))) : undefined,
@@ -723,12 +779,16 @@ export const handlers: Record<string, Handler> = {
       let participant: Application['participant'] = { kind: 'self' };
       // Group sign-up (e.g. family party): one application per family with the number of people.
       let party: Application['party'];
+      let people: Person[] | undefined;
       if (p.groupApply) {
         const adults = Math.floor(Number(a.party?.adults));
         const kids = Math.floor(Number(a.party?.kids ?? 0));
         if (!(adults >= 1 && adults <= 20) || !(kids >= 0 && kids <= 20)) throw new AppError('party_required');
         party = { adults, kids, kidsNote: str(a.party?.kidsNote, 200) };
-        if (kids > 0 && !party.kidsNote) throw new AppError('party_kids_required');
+        if (p.peopleInfo) {
+          if (!a.consentPeople || !a.consentIds) throw new AppError('consent_required');
+          people = cleanPeople(c, a.people, adults + kids);
+        } else if (kids > 0 && !party.kidsNote) throw new AppError('party_kids_required');
       } else if (a.participant?.kind === 'child' || a.participant?.kind === 'newChild' || p.guardianRequired) {
         if (!a.consentGuardian) throw new AppError('guardian_consent_required');
         let child: Child | undefined;
@@ -747,6 +807,14 @@ export const handlers: Record<string, Handler> = {
         if ((p.minAge && age < p.minAge) || (p.maxAge && age > p.maxAge)) throw new AppError('age_out_of_range');
         participant = { kind: 'child', childId: child.id };
       }
+      // Transport choice (e.g. bus pick-up point or own car), required when the program lists choices.
+      let ride: L10n | undefined;
+      const rides = rideChoices(p);
+      if (rides.length) {
+        const i = Number(a.ride);
+        if (!Number.isInteger(i) || !rides[i]) throw new AppError('ride_required');
+        ride = rides[i];
+      }
       const dup = db.applications.find(
         (x) => x.programId === p.id && x.memberId === actor!.id &&
           ['pending', 'approved', 'waitlist'].includes(x.status) &&
@@ -757,8 +825,8 @@ export const handlers: Record<string, Handler> = {
       const app: Application = {
         id: env.randomId(), programId: p.id, memberId: actor!.id, participant, trackIds,
         memo: str(a.memo, 1000), status: p.capacity && liveCount(db, p.id) + (party ? party.adults + party.kids : 1) > p.capacity ? 'waitlist' : 'pending', party,
-        consents: { privacyAt: t, photo: !!a.consentPhoto, guardianAt: participant.kind === 'child' ? t : undefined },
-        region,
+        consents: { privacyAt: t, photo: !!a.consentPhoto, guardianAt: participant.kind === 'child' ? t : undefined, ...(people ? { peopleAt: t, idsAt: t } : {}) },
+        region, people, ride,
         createdAt: t, updatedAt: t,
       };
       actor!.region = region;
@@ -777,6 +845,7 @@ export const handlers: Record<string, Handler> = {
       if (!['pending', 'waitlist', 'approved'].includes(app.status)) throw new AppError('cannot_cancel');
       app.status = 'cancelled';
       app.updatedAt = iso(env);
+      wipeIds(app, app.updatedAt);
       return appView(db, app);
     },
   },
@@ -1052,6 +1121,38 @@ export const handlers: Record<string, Handler> = {
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     },
   },
+  /** 최고관리자 only: full ID numbers of a program's participants, for the travel insurance list. Every view is logged. */
+  programPeopleIds: {
+    level: 'super',
+    write: true,
+    fn: ({ db, env, actor }, a) => {
+      const p = need(db.programs.find((x) => x.id === a.programId));
+      const apps = db.applications.filter((x) => x.programId === p.id && x.people?.length && ['pending', 'approved', 'completed'].includes(x.status));
+      if (apps.some((x) => x.people!.some((y) => y.idEnc)) && !env.openId) throw new AppError('id_store_unavailable', 503);
+      const rows = apps.flatMap((x) => {
+        const m = db.members.find((mm) => mm.id === x.memberId);
+        return x.people!.map((y) => {
+          const d = y.idEnc ? env.openId!(y.idEnc) : '';
+          return { applicationId: x.id, family: m?.name ?? '', phone: m?.phone ?? '', status: x.status, paid: !!x.paidAt, name: y.name, birth: y.birth, sex: y.sex, nat: y.nat, id: d ? `${d.slice(0, 6)}-${d.slice(6)}` : '', idNone: !!y.idNone, deleted: !y.idEnc && !y.idNone };
+        });
+      });
+      (db.idLog ??= []).push({ at: iso(env), by: actor!.username, programId: p.id, action: 'view', count: rows.filter((r) => r.id).length });
+      return { rows, keepDays: ID_KEEP_DAYS, runEnd: p.runEnd ?? null, log: (db.idLog ?? []).filter((l) => l.programId === p.id).slice(-20) };
+    },
+  },
+  /** 최고관리자 only: wipe every ID number of a program (after the insurance is done). */
+  deleteProgramIds: {
+    level: 'super',
+    write: true,
+    fn: ({ db, env, actor }, a) => {
+      const p = need(db.programs.find((x) => x.id === a.programId));
+      const at = iso(env);
+      let n = 0;
+      for (const x of db.applications) if (x.programId === p.id) n += wipeIds(x, at);
+      (db.idLog ??= []).push({ at, by: actor!.username, programId: p.id, action: 'delete', count: n });
+      return { deleted: n };
+    },
+  },
   setApplicationStatus: {
     level: 'staff',
     write: true,
@@ -1062,6 +1163,7 @@ export const handlers: Record<string, Handler> = {
       app.status = a.status;
       app.statusNote = str(a.note, 500) || undefined;
       app.updatedAt = iso(env);
+      if (app.status === 'rejected') wipeIds(app, app.updatedAt);
       const p = db.programs.find((x) => x.id === app.programId);
       const s = STATUS_TEXT[app.status];
       notify(c, app.memberId, {
@@ -1235,7 +1337,15 @@ export const handlers: Record<string, Handler> = {
         .filter((m) => !a?.role || m.role === a.role)
         .filter((m) => regionMatches(m.region, str(a?.region, 20)))
         .filter((m) => !q || m.name.toLowerCase().includes(q) || (m.nameZh ?? '').includes(q) || m.username.includes(q) || (qDigits.length >= 3 && m.phone.includes(qDigits)) || (m.wechatId ?? '').toLowerCase().includes(q) || (m.email ?? '').includes(q))
-        .map((m) => ({ ...strip(m), applications: db.applications.filter((x) => x.memberId === m.id).length }))
+        .map((m) => {
+          const apps = db.applications.filter((x) => x.memberId === m.id);
+          // Programs this member took part in (승인·수료), newest first, one entry per program.
+          const joined = [...new Set(apps.filter((x) => JOINED.includes(x.status)).sort((x, y) => y.createdAt.localeCompare(x.createdAt)).map((x) => x.programId))]
+            .map((pid) => ({ id: pid, title: db.programs.find((p) => p.id === pid)?.title.ko ?? '' }));
+          return { ...strip(m), applications: apps.length, joined, appliedTo: [...new Set(apps.filter((x) => !['cancelled', 'rejected'].includes(x.status)).map((x) => x.programId))] };
+        })
+        .filter((m) => !a?.programId || m.appliedTo.includes(str(a.programId, 60)))
+        .map(({ appliedTo: _ap, ...m }) => m)
         .sort((x, y) => y.createdAt.localeCompare(x.createdAt));
     },
   },
@@ -1246,7 +1356,10 @@ export const handlers: Record<string, Handler> = {
       return {
         member: strip(m),
         children: db.children.filter((ch) => ch.guardianId === m.id),
-        applications: db.applications.filter((x) => x.memberId === m.id).map((x) => appView(db, x)),
+        applications: db.applications.filter((x) => x.memberId === m.id).sort((x, y) => y.createdAt.localeCompare(x.createdAt)).map((x) => {
+          const p = db.programs.find((pp) => pp.id === x.programId);
+          return { ...appView(db, x), category: p?.category, runStart: p?.runStart, runEnd: p?.runEnd };
+        }),
         volunteers: db.volunteers.filter((v) => v.memberId === m.id),
       };
     },

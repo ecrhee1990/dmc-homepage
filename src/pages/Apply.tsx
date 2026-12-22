@@ -4,7 +4,8 @@ import type { Child } from '../../shared/types';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Consent, Field, QrBox, useAction } from '../components/ui';
-import { pick } from '../i18n';
+import { errText, pick } from '../i18n';
+import { ID_KEEP_DAYS, idProblem, rideChoices } from '../../shared/ids';
 import { RegionFields, regionValue } from '../components/RegionFields';
 
 export default function Apply() {
@@ -20,6 +21,13 @@ export default function Apply() {
   const [child, setChild] = useState({ name: '', birthYear: '', relation: '' });
   const [memo, setMemo] = useState('');
   const [party, setParty] = useState({ adults: '1', kids: '0', kidsNote: '' });
+  const [people, setPeople] = useState<PersonIn[]>([emptyPerson()]);
+  const [cPeople, setCPeople] = useState(false);
+  const [cIds, setCIds] = useState(false);
+  const [showErr, setShowErr] = useState(false);
+  const [ride, setRide] = useState('');
+  const count = Number(party.adults) + Number(party.kids);
+  useEffect(() => { setPeople((cur) => Array.from({ length: count }, (_, i) => cur[i] ?? emptyPerson())); }, [count]);
   const [result, setResult] = useState<{ status: string; amount: number; payInfo?: { ko: string; zh: string } } | null>(null);
   const [region, setRegion] = useState(regionValue());
   useEffect(() => { if (me?.region && !region.code) setRegion(regionValue(me.region)); }, [me]);
@@ -66,12 +74,14 @@ export default function Apply() {
     );
 
   const toggle = (tid: string) => setTracks((cur) => (cur.includes(tid) ? cur.filter((x) => x !== tid) : [...cur, tid]));
+  const rowErrors = people.map((x) => personProblem(x));
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (p.peopleInfo && rowErrors.some(Boolean)) { setShowErr(true); document.querySelector('.person-card .alert.error, .person-card [aria-invalid="true"]')?.scrollIntoView({ block: 'center' }); return; }
     const participant =
       who === 'self' ? { kind: 'self' } : childId === 'new' ? { kind: 'newChild', ...child } : { kind: 'child', childId };
     const r = await run(() =>
-      call('apply', { programId: p.id, trackIds: tracks, participant, region, memo, consentPrivacy: cPrivacy, consentPhoto: cPhoto, consentGuardian: cGuardian, party: p.groupApply ? { adults: Number(party.adults), kids: Number(party.kids), kidsNote: party.kidsNote } : undefined }),
+      call('apply', { programId: p.id, trackIds: tracks, participant, region, memo, consentPrivacy: cPrivacy, consentPhoto: cPhoto, consentGuardian: cGuardian, consentPeople: cPeople, consentIds: cIds, ride: ride === '' ? undefined : Number(ride), people: p.peopleInfo ? people.map((x) => ({ ...x, id: x.id.replace(/\D/g, '') })) : undefined, party: p.groupApply ? { adults: Number(party.adults), kids: Number(party.kids), kidsNote: party.kidsNote } : undefined }),
     );
     if (r) { setResult(r as never); setDone(true); }
   };
@@ -106,12 +116,72 @@ export default function Apply() {
                 <select value={party.kids} onChange={(e) => setParty({ ...party, kids: e.target.value })}>{Array.from({ length: 11 }, (_, i) => i).map((n) => <option key={n} value={n}>{t('party.people', { n })}</option>)}</select>
               </Field>
             </div>
-            {Number(party.kids) > 0 && (
+            {!p.peopleInfo && Number(party.kids) > 0 && (
               <Field label={t('party.kidsNote')}>
                 <input value={party.kidsNote} onChange={(e) => setParty({ ...party, kidsNote: e.target.value })} />
               </Field>
             )}
             {!!p.feePerPerson && <p className="party-total">{t('party.total')}: <b>{t('party.won', { n: ((Number(party.adults) + Number(party.kids)) * p.feePerPerson).toLocaleString() })}</b> <small className="muted">({t('party.people', { n: Number(party.adults) + Number(party.kids) })} × {t('party.won', { n: p.feePerPerson.toLocaleString() })})</small></p>}
+          </fieldset>
+        )}
+
+        {rideChoices(p).length > 0 && (
+          <fieldset className="ride">
+            <legend>{t('ride.title')} *</legend>
+            <p className="muted small">{t('ride.lead')}</p>
+            {rideChoices(p).map((r, i) => (
+              <label key={i} className={`choice ${ride === String(i) ? 'on' : ''}`}>
+                <input type="radio" name="ride" checked={ride === String(i)} onChange={() => setRide(String(i))} />
+                <span>{pick(r, lang)}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+
+        {p.groupApply && p.peopleInfo && (
+          <fieldset className="people">
+            <legend>{t('people.title')}</legend>
+            <p className="muted small">{t('people.lead')}</p>
+            {people.map((x, i) => {
+              const set = (v: Partial<PersonIn>) => setPeople(people.map((y, j) => (j === i ? { ...y, ...v } : y)));
+              const err = showErr ? rowErrors[i] : null;
+              return (
+                <div key={i} className="person-card">
+                  <h3 className="h4">{t('people.n', { n: i + 1 })}</h3>
+                  <Field label={`${t('people.name')} *`}><input value={x.name} autoComplete="off" onChange={(e) => set({ name: e.target.value })} /></Field>
+                  <div className="person-row">
+                    <Field label={`${t('people.birth')} *`}><input type="date" value={x.birth} max={new Date().toISOString().slice(0, 10)} onChange={(e) => set({ birth: e.target.value })} /></Field>
+                    <fieldset className="choices two">
+                      <legend>{t('people.sex')} *</legend>
+                      {(['M', 'F'] as const).map((s) => (
+                        <label key={s} className={`choice ${x.sex === s ? 'on' : ''}`}><input type="radio" name={`sex${i}`} checked={x.sex === s} onChange={() => set({ sex: s })} /><span>{t(`people.${s}`)}</span></label>
+                      ))}
+                    </fieldset>
+                  </div>
+                  <fieldset className="choices two">
+                    <legend>{t('people.nat')} *</legend>
+                    {(['kr', 'foreign'] as const).map((s) => (
+                      <label key={s} className={`choice ${x.nat === s ? 'on' : ''}`}><input type="radio" name={`nat${i}`} checked={x.nat === s} onChange={() => set({ nat: s, idNone: false })} /><span>{t(`people.${s}`)}</span></label>
+                    ))}
+                  </fieldset>
+                  {x.nat && !x.idNone && (
+                    <Field label={`${t(x.nat === 'kr' ? 'people.idKr' : 'people.idForeign')} *`}>
+                      <input inputMode="numeric" autoComplete="off" placeholder="000000-0000000" maxLength={14} value={x.id} aria-invalid={!!err}
+                        onChange={(e) => { const d = e.target.value.replace(/\D/g, '').slice(0, 13); set({ id: d.length > 6 ? `${d.slice(0, 6)}-${d.slice(6)}` : d }); }} />
+                    </Field>
+                  )}
+                  {x.nat === 'foreign' && (
+                    <label className="check"><input type="checkbox" checked={x.idNone} onChange={(e) => set({ idNone: e.target.checked, id: '' })} /><span>{t('people.idNone')}</span></label>
+                  )}
+                  {x.idNone && <p className="muted small">{t('people.idNoneHint')}</p>}
+                  {err && <Alert kind="error">{errText(lang, err)}</Alert>}
+                </div>
+              );
+            })}
+            <p className="small">{t('people.phone')}: <b>{me.phone || '-'}</b> <Link to={path('/mypage')} className="muted">({t('people.phoneChange')})</Link></p>
+            <Alert kind="info">{t('people.secure', { d: ID_KEEP_DAYS })}</Alert>
+            <Consent checked={cPeople} onChange={setCPeople} label={t('consent.people')} details={t('consent.peopleText', { to: pick(p.peopleRecipients, lang) || t('consent.defaultTo') })} />
+            <Consent checked={cIds} onChange={setCIds} label={t('consent.ids')} details={t('consent.idsText', { d: ID_KEEP_DAYS })} />
           </fieldset>
         )}
 
@@ -182,4 +252,13 @@ export function PayBox({ amount, info, paid }: { amount: number; info: string; p
       <p className="pre">{info}</p>
     </div>
   );
+}
+
+type PersonIn = { name: string; birth: string; sex: '' | 'M' | 'F'; nat: '' | 'kr' | 'foreign'; id: string; idNone: boolean };
+const emptyPerson = (): PersonIn => ({ name: '', birth: '', sex: '', nat: '', id: '', idNone: false });
+/** Same checks as the server, so mistakes show next to the person before sending. */
+function personProblem(x: PersonIn): string | null {
+  if (!x.name.trim() || !x.birth || !x.sex || !x.nat) return 'people_row';
+  if (x.nat === 'foreign' && x.idNone) return null;
+  return idProblem(x.id.replace(/\D/g, ''), x.birth, x.sex, x.nat);
 }

@@ -16,6 +16,8 @@ interface AppRow {
   programTitle: L10n; trackNames: L10n[]; participantName: string; participant: { kind: string };
   attended: number; sessionsHeld: number; certificateId?: string;
   party?: { adults: number; kids: number; kidsNote: string }; amount?: number; payInfo?: L10n; paidAt?: string;
+  ride?: L10n;
+  people?: { name: string; birth: string; idMask?: string; idNone?: boolean; hasId?: boolean }[];
 }
 interface MyData {
   member: PublicMember; applications: AppRow[]; history: { date: string; programTitle?: L10n; participantName: string }[];
@@ -58,6 +60,8 @@ export default function MyPage() {
                   <dl className="meta">
                     {a.trackNames.length > 0 && (<><dt>{t('my.class')}</dt><dd>{a.trackNames.map((n) => pick(n, lang)).join(', ')}</dd></>)}
                     <dt>{t('my.participant')}</dt><dd>{a.participantName}{a.participant.kind === 'child' ? ` (${t('apply.child')})` : ''}</dd>
+                    {a.ride && (<><dt>{t('ride.title')}</dt><dd>{pick(a.ride, lang)}</dd></>)}
+                    {a.people && a.people.length > 0 && (<><dt>{t('people.title')}</dt><dd>{a.people.map((x) => `${x.name} (${x.birth})`).join(', ')}</dd></>)}
                     {a.party && (<><dt>{t('party.title')}</dt><dd>{t('party.adults')} {t('party.people', { n: a.party.adults })} · {t('party.kids')} {t('party.people', { n: a.party.kids })}{a.party.kidsNote ? ` (${a.party.kidsNote})` : ''}</dd></>)}
                     <dt>{t('my.appliedAt')}</dt><dd>{fmtDate(a.createdAt)}</dd>
                     {a.sessionsHeld > 0 && (<><dt>{t('my.history')}</dt><dd>{t('my.attended', { a: a.attended, b: a.sessionsHeld })}</dd></>)}

@@ -44,7 +44,7 @@ export default function Programs() {
 
 function PastItem({ p }: { p: Program }) {
   const { site, lang, path, t } = useApp();
-  const img = programImage(p, site);
+  const img = programImage(p, site, lang);
   const day = p.runEnd ?? p.recruitEnd ?? '';
   const when = p.runStart && p.runEnd && p.runStart !== p.runEnd ? `${p.runStart.replace(/-/g, '.')} ~ ${p.runEnd.replace(/-/g, '.')}` : day.replace(/-/g, '.');
   return (

@@ -71,6 +71,9 @@ export interface Program {
   wechatQrAt?: string; // when the QR image was uploaded (WeChat group QR codes expire after 7 days)
   createdAt?: string; // when the program was first saved (newest is listed first)
   updatedAt?: string; // last save; an editor that opened an older copy cannot overwrite it
+  peopleInfo?: boolean; // ask each participant's ID name, birth date, sex and ID number (needs groupApply)
+  rideOptions?: L10n; // how the family comes (one choice per line, KO and ZH lines in the same order), e.g. 안산역 탑승 / 자차
+  peopleRecipients?: L10n; // who gets the participant list (e.g. venue, insurer), shown in the consent
   groupApply?: boolean; // family/group sign-up: the applicant gives how many adults and children come
   feePerPerson?: number; // won per person (0 or empty = free)
   payInfo?: L10n; // bank account etc., shown to applicants after applying
@@ -79,6 +82,7 @@ export interface Program {
   past?: boolean; // computed for visitors: application deadline or last day has passed
   cardPhotoId?: string; // photo shown on the program list card (default: poster, then a photo of this program)
   poster?: string; // program poster image, shown on the public program page
+  posterZh?: string; // Chinese version of the poster (shown on the Chinese pages; falls back to poster)
   posterHash?: string; // server only: which import/program-poster file was last applied
   wechatQrHash?: string; // server only: which import/program-qr file was last applied
   status: ProgramStatus;
@@ -104,14 +108,28 @@ export interface Application {
   memo: string;
   status: AppStatus;
   statusNote?: string;
-  consents: { privacyAt: string; photo: boolean; guardianAt?: string };
+  consents: { privacyAt: string; photo: boolean; guardianAt?: string; peopleAt?: string; idsAt?: string };
   region?: Region; // where the applicant lives
   party?: { adults: number; kids: number; kidsNote: string }; // group sign-up: who comes
+  ride?: L10n; // the family's choice from Program.rideOptions
+  people?: Person[]; // per-person details when the program asks for them (camp venue list, travel insurance)
+  idsDeletedAt?: string; // when the ID numbers of this application were wiped
   paidAt?: string; // staff confirmed the transfer
   paidBy?: 'bank' | 'staff'; // bank = matched automatically from the center account's deposit list
   depositTid?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** One participant of a family sign-up. The ID number is stored only encrypted (idEnc). */
+export interface Person {
+  name: string; // as on the ID card (Korean or English)
+  birth: string; // YYYY-MM-DD
+  sex: 'M' | 'F';
+  nat: 'kr' | 'foreign'; // 내국인 (주민등록번호) / 외국인 (외국인등록번호)
+  idEnc?: string; // server-encrypted 13 digits; never sent to the browser
+  idMask?: string; // e.g. 900101-1******
+  idNone?: boolean; // foreigner without a registration number
 }
 
 export interface ClassSession {
@@ -286,6 +304,7 @@ export interface DB {
   acct?: Accounting;
   smsLog?: SmsCampaign[];
   bankTx?: BankTx[]; // deposits read from the center bank account (Popbill 계좌조회)
+  idLog?: { at: string; by: string; programId: string; action: 'view' | 'delete' | 'auto-delete'; count: number }[]; // who opened or wiped ID numbers
   bankSync?: { at: string; ok: boolean; error?: string; read: number; matched: number };
   broadcasts?: Broadcast[];
   pushSubs?: PushSub[];

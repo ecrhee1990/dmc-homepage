@@ -59,11 +59,12 @@ export function AppStatusBadge({ status }: { status: string }) {
 
 /** Picture for a program card: the chosen photo, else the poster, else a photo of this program,
  *  else the first photo of the newest post whose title names the program. */
-export function programImage(p: Program, site: SiteInfo | null): { src: string; poster: boolean } | null {
+export function programImage(p: Program, site: SiteInfo | null, lang?: 'ko' | 'zh'): { src: string; poster: boolean } | null {
   if (!site) return null;
   const photo = (id?: string) => site.photos.find((ph) => ph.id === id && ph.src);
   const chosen = photo(p.cardPhotoId);
   if (chosen) return { src: chosen.src!, poster: false };
+  if (lang === 'zh' && p.posterZh) return { src: p.posterZh, poster: true };
   if (p.poster) return { src: p.poster, poster: true };
   const own = site.photos.filter((ph) => ph.programId === p.id && ph.src).sort((a, b) => a.order - b.order)[0];
   if (own) return { src: own.src!, poster: false };
@@ -79,7 +80,7 @@ export function programImage(p: Program, site: SiteInfo | null): { src: string; 
 
 export function ProgramCard({ p }: { p: Program }) {
   const { lang, t, path, site } = useApp();
-  const img = programImage(p, site);
+  const img = programImage(p, site, lang);
   return (
     <article className="pcard has-img">
       {!img && <Link to={path(`/programs/${p.id}`)} className="pcard-img ph" tabIndex={-1} aria-hidden><img src={emblemUrl} alt="" /></Link>}

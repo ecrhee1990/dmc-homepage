@@ -9,7 +9,7 @@ const PAGE: Record<string, L10n> = {
   news: { ko: '센터 소식', zh: '中心新闻' },
   life: { ko: '생활정보', zh: '生活信息' },
   gallery: { ko: '갤러리', zh: '活动相册' },
-  contact: { ko: '오시는 길·문의', zh: '交通·咨询' },
+  contact: { ko: '오시는 길·문의', zh: '交通·联系' },
   counsel: { ko: '상담 (비자·법률·심리·부동산)', zh: '咨询（签证·法律·心理·房产）' },
 };
 const DESC: L10n = {
@@ -44,7 +44,7 @@ function pageInfo(db: DB, lang: Lang, rest: string[]): PageInfo | null {
     const p = progs.find((x) => x.id === id);
     if (!p) return null;
     const text = [pick(p.summary, lang), pick(p.description, lang), pick(p.target, lang), pick(p.schedule, lang)].filter(Boolean).join(' ');
-    return { title: `${pick(p.title, lang)} | ${name}`, desc: cut(text, 160), body: wrap(pick(p.title, lang), cut(text, 1200)), image: p.poster };
+    return { title: `${pick(p.title, lang)} | ${name}`, desc: cut(text, 160), body: wrap(pick(p.title, lang), cut(text, 1200)), image: (lang === 'zh' && p.posterZh) || p.poster };
   }
   if ((sec === 'news' || sec === 'life') && id) {
     const p = db.posts.find((x) => x.id === id && x.published);

@@ -15,10 +15,11 @@ export default function ProgramDetail() {
   const photos = site!.photos.filter((ph) => ph.programId === p.id);
   const choices = p.tracks.length > 1 ? [...p.tracks.map((tr) => ({ id: tr.id, label: pick(tr.name, lang) })), { id: p.tracks.map((tr) => tr.id).join(','), label: t('prog.both') }] : [];
   const applyLabel = pick(p.applyLabel, lang) || t('prog.apply');
-  const start = () => {
+  const poster = (lang === 'zh' && p.posterZh) || p.poster;
+  const start = (how: 'login' | 'signup' = 'login') => {
     const tracks = p.tracks.length === 1 ? p.tracks[0].id : choice;
     const target = path(`/programs/${p.id}/apply${tracks ? `?tracks=${tracks}` : ''}`);
-    nav(me ? target : `${path('/login')}?returnTo=${encodeURIComponent(target)}`);
+    nav(me ? target : `${path(how === 'signup' ? '/signup' : '/login')}?returnTo=${encodeURIComponent(target)}`);
   };
   return (
     <article className="band detail">
@@ -33,9 +34,9 @@ export default function ProgramDetail() {
       <div className="detail-grid">
         <div className="detail-main">
           <p className="lead pre">{pick(p.description, lang)}</p>
-          {p.poster && (
-            <a className="poster" href={photoSrc(p.poster)} target="_blank" rel="noopener noreferrer" aria-label={t('prog.posterOpen')}>
-              <img src={photoSrc(p.poster)} alt={`${pick(p.title, lang)} ${t('prog.poster')}`} />
+          {poster && (
+            <a className="poster" href={photoSrc(poster)} target="_blank" rel="noopener noreferrer" aria-label={t('prog.posterOpen')}>
+              <img src={photoSrc(poster)} alt={`${pick(p.title, lang)} ${t('prog.poster')}`} />
             </a>
           )}
           <dl className="facts">
@@ -77,8 +78,15 @@ export default function ProgramDetail() {
                 </fieldset>
               )}
               {p.seatsLeft !== undefined && <p className={`seats ${p.seatsLeft === 0 ? 'full' : ''}`}>{p.seatsLeft > 0 ? t('party.seatsLeft', { n: p.seatsLeft }) : t('party.full')}</p>}
-              <button className="btn big full" disabled={choices.length > 0 && !choice} onClick={start}>{applyLabel}</button>
-              {!me && <p className="muted small">{t('login.toContinue')}</p>}
+              {me ? (
+                <button className="btn big full" disabled={choices.length > 0 && !choice} onClick={() => start()}>{applyLabel}</button>
+              ) : (
+                <>
+                  <button className="btn big full" disabled={choices.length > 0 && !choice} onClick={() => start('signup')}>{t('prog.joinApply')}</button>
+                  <button className="btn ghost full" disabled={choices.length > 0 && !choice} onClick={() => start('login')}>{t('prog.loginApply')}</button>
+                  {p.groupApply && <p className="muted small">{t('prog.familyOne')}</p>}
+                </>
+              )}
             </>
           ) : (
             p.status === 'ongoing' ? (

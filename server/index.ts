@@ -1,11 +1,11 @@
 // API server: keeps member data and admin rights on the server.
 // Without DATA_FILE it runs in preview mode with test data (see README).
 import express from 'express';
-import { createHash, randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { AppError, createDb, dispatch, resolveActor, type Env } from '../shared/core';
+import { AppError, createDb, dispatch, purgeOldIds, resolveActor, type Env } from '../shared/core';
 import { upgradeDb } from '../shared/seed';
 import type { DB } from '../shared/types';
 import { smsSender, emailSender } from './notify';
@@ -26,6 +26,25 @@ const SECURE_COOKIE = process.env.COOKIE_SECURE === 'true';
 
 mkdirSync(path.dirname(DATA_FILE), { recursive: true });
 mkdirSync(UPLOAD_DIR, { recursive: true });
+
+// Key for ID numbers (주민·외국인등록번호): env ID_KEY (32 bytes, base64 or hex), else a key file made once in
+// PRIVATE_DIR. Either way it is never in the data file, so a copy of db.json alone cannot reveal the numbers.
+function idKey(): Buffer {
+  const e = process.env.ID_KEY?.trim();
+  if (e) {
+    const k = /^[0-9a-f]{64}$/i.test(e) ? Buffer.from(e, 'hex') : Buffer.from(e, 'base64');
+    if (k.length !== 32) throw new Error('ID_KEY must be 32 bytes (64 hex or 44 base64 characters)');
+    return k;
+  }
+  const f = path.join(PRIVATE_DIR, 'id-key');
+  if (!existsSync(f)) {
+    mkdirSync(PRIVATE_DIR, { recursive: true });
+    writeFileSync(f, randomBytes(32).toString('base64'), { mode: 0o600 });
+  }
+  return Buffer.from(readFileSync(f, 'utf8').trim(), 'base64');
+}
+let ID_KEY: Buffer | null = null;
+const getIdKey = () => (ID_KEY ??= idKey());
 
 const sms = smsSender();
 const mail = emailSender();
@@ -63,6 +82,19 @@ const env: Env = {
     return want.length === key.length && timingSafeEqual(key, want);
   },
   randomId: () => randomBytes(12).toString('hex'),
+  // AES-256-GCM: "v1:" + base64(iv 12 | tag 16 | ciphertext)
+  sealId(plain) {
+    const iv = randomBytes(12);
+    const c = createCipheriv('aes-256-gcm', getIdKey(), iv);
+    const enc = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
+    return `v1:${Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64')}`;
+  },
+  openId(sealed) {
+    const b = Buffer.from(sealed.replace(/^v1:/, ''), 'base64');
+    const d = createDecipheriv('aes-256-gcm', getIdKey(), b.subarray(0, 12));
+    d.setAuthTag(b.subarray(12, 28));
+    return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+  },
   randomCode: () => String(randomInt(0, 1_000_000)).padStart(6, '0'),
   sendSms: sms ?? undefined,
   sendEmail: mail ?? undefined,
@@ -427,12 +459,11 @@ async function createContentOnce() {
     }
     for (const p of u.programs ?? []) {
       if (db.programs.some((x) => x.id === p.id)) continue;
-      const { posterFile, ...rest } = p;
+      const { posterFile, posterZhFile, ...rest } = p;
       const prog = { tracks: [], order: 0, createdAt: now, updatedAt: now, ...rest };
-      if (posterFile) {
-        const buf = readFileSync(path.join(ROOT, 'import', 'content-photos', posterFile));
-        prog.poster = await env.saveUpload(`data:image/${/\.png$/i.test(posterFile) ? 'png' : 'jpeg'};base64,${buf.toString('base64')}`);
-      }
+      const load = (f: string) => env.saveUpload(`data:image/${/\.png$/i.test(f) ? 'png' : 'jpeg'};base64,${readFileSync(path.join(ROOT, 'import', 'content-photos', f)).toString('base64')}`);
+      if (posterFile) prog.poster = await load(posterFile);
+      if (posterZhFile) prog.posterZh = await load(posterZhFile);
       db.programs.push(prog);
     }
     for (const p of u.posts ?? []) {
@@ -485,6 +516,16 @@ if (bankConfigured() && BANK_MIN > 0) {
   setTimeout(bankSync, 8_000);
   setInterval(bankSync, BANK_MIN * 60_000).unref();
 }
+
+// ID numbers (주민·외국인등록번호) are wiped automatically some days after a program ends.
+function idPurge() {
+  try {
+    const n = purgeOldIds(db, Date.now());
+    if (n) { save(); console.log(`ids: wiped ${n} ID number(s) of ended programs`); }
+  } catch (e) { console.error('id purge failed', e); }
+}
+setTimeout(idPurge, 5_000);
+setInterval(idPurge, 3600_000).unref();
 
 app.listen(PORT, () => {
   console.log(`다문화행복센터 server on http://localhost:${PORT} · mode=${env.mode} · sms=${env.smsConfigured} · email=${env.emailConfigured}`);

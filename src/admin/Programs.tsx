@@ -36,7 +36,7 @@ export function AdminAttendance({ part = 'attendance', version = 0, onChanged }:
 }
 
 const PS: Record<string, string> = { recruiting: '모집 중', ongoing: '진행 중 (신청은 센터 문의)', intro: '소개만 (일정 준비 중)', closed: '모집 마감', hidden: '비공개' };
-const CAT: Record<string, string> = { korean: '한국어교육', family: '어린이·가족', senior: '어르신', exchange: '유학생·문화교류', benefit: '회원 혜택' };
+export const CAT: Record<string, string> = { korean: '한국어교육', family: '어린이·가족', senior: '어르신', exchange: '유학생·문화교류', benefit: '회원 혜택' };
 
 export default function AdminPrograms() {
   const { refreshSite, path } = useApp();
@@ -198,6 +198,18 @@ function ProgramEditor({ program, onDone }: { program: Program | null; onDone():
           <label className="field"><span className="field-l">1인 참가비 (원, 무료면 비워 두기)</span><input type="number" min={0} value={p.feePerPerson ?? ''} onChange={(e) => setP({ ...p, feePerPerson: e.target.value ? Number(e.target.value) : undefined })} /></label>
           <label className="field"><span className="field-l">정원 (명, 가족 단위면 어른+아이 모두 셈. 넘으면 대기자로 받아요)</span><input type="number" min={0} value={p.capacity ?? ''} onChange={(e) => setP({ ...p, capacity: e.target.value ? Number(e.target.value) : undefined })} /></label>
         </div>
+        <L10nInput label="오시는 방법 선택지 (한 줄에 하나, 한국어·중국어 줄 순서를 같게. 예: 안산역 2번 출구 탑승 / 자차로 직접 이동. 비우면 묻지 않아요)" value={p.rideOptions ?? { ko: '', zh: '' }} onChange={set('rideOptions')} area />
+        {p.groupApply && (
+          <>
+            <label className="check"><input type="checkbox" checked={!!p.peopleInfo} onChange={(e) => setP({ ...p, peopleInfo: e.target.checked })} /> 참가자마다 신분증상 이름·생년월일·성별·주민/외국인등록번호 받기 (캠프 시설 명단·여행자보험용)</label>
+            {p.peopleInfo && (
+              <>
+                <L10nInput label="참가자 명단을 받는 곳 (동의서에 보여요. 예: 국립춘천숲체원, ○○화재 여행자보험)" value={p.peopleRecipients ?? { ko: '', zh: '' }} onChange={set('peopleRecipients')} />
+                <p className="muted small">등록번호는 암호화해서 저장하고 최고 관리자만 볼 수 있어요. ‘운영 기간’ 끝나는 날에서 7일이 지나면 자동으로 지워져요. {!p.runEnd && <b className="no-photo">운영 끝나는 날을 정해 두어야 자동 삭제가 돼요.</b>}</p>
+              </>
+            )}
+          </>
+        )}
       </fieldset>
       <L10nInput label="입금 안내 (신청한 사람에게만 보여요: 은행·계좌번호·예금주 등)" value={p.payInfo ?? { ko: '', zh: '' }} onChange={set('payInfo')} area />
       <L10nInput label="신청자에게만 보이는 참여 정보 (Zoom 회의번호·비밀번호 등)" value={p.accessInfo ?? { ko: '', zh: '' }} onChange={set('accessInfo')} area />

@@ -9,6 +9,8 @@ import { Alert, AppStatusBadge, Empty, useAction, useLoad } from '../components/
 import { fmtDate } from '../i18n';
 import { phoneFmt } from './Admin';
 import { downloadCsv } from './csv';
+import { CAT } from './Programs';
+import type { Program } from '../../shared/types';
 
 export const TAGS: Record<string, string> = {
   korean_student: '한국어 수강생', parent: '학부모', volunteer: '자원봉사자', senior: '어르신',
@@ -17,22 +19,23 @@ export const TAGS: Record<string, string> = {
 const ROLE: Record<string, string> = { member: '일반 회원', staff: '담당자', super: '최고관리자' };
 const VS: Record<string, string> = { none: '미인증', preview: '미리보기 확인', real: '인증' };
 
-type Row = PublicMember & { applications: number };
+type Row = PublicMember & { applications: number; joined: { id: string; title: string }[] };
 
 const LVL: Record<string, string> = { none: '처음', beginner: '초급', intermediate: '중급', advanced: '고급' };
 /** 회원 명부: the list as filtered on screen. */
 function downloadRoster(rows: Row[]) {
-  const head = ['이름', '중국어 이름', '아이디', '휴대전화', '이메일', '위챗 ID', '사는 지역', '한국어 수준', '분류', '권한', '문자 수신 동의', '사진 게시 동의', '신청 수', '가입일'];
+  const head = ['이름', '중국어 이름', '아이디', '휴대전화', '이메일', '위챗 ID', '사는 지역', '한국어 수준', '분류', '권한', '문자 수신 동의', '사진 게시 동의', '신청 수', '참여 프로그램 수', '참여 프로그램', '가입일'];
   downloadCsv('회원명부', [head, ...rows.map((m) => [
     m.name, m.nameZh, m.username, phoneFmt(m.phone), m.email, m.wechatId, regionText(m.region), m.koreanLevel ? LVL[m.koreanLevel] : '',
-    m.tags.map((t) => TAGS[t] ?? t).join(' '), ROLE[m.role], m.consents.sms ? '동의' : '', m.consents.photo ? '동의' : '', m.applications, fmtDate(m.createdAt),
+    m.tags.map((t) => TAGS[t] ?? t).join(' '), ROLE[m.role], m.consents.sms ? '동의' : '', m.consents.photo ? '동의' : '', m.applications, m.joined.length, m.joined.map((j) => j.title).join(', '), fmtDate(m.createdAt),
   ])]);
 }
 
 export default function AdminMembers() {
   const { me } = useApp();
-  const [f, setF] = useState({ q: '', tag: '', role: '', region: '' });
-  const { data, reload } = useLoad<Row[]>('adminMembers', f, [f.q, f.tag, f.role, f.region]);
+  const [f, setF] = useState({ q: '', tag: '', role: '', region: '', programId: '' });
+  const { data, reload } = useLoad<Row[]>('adminMembers', f, [f.q, f.tag, f.role, f.region, f.programId]);
+  const programs = useLoad<Program[]>('adminPrograms').data ?? [];
   const [open, setOpen] = useState<string | null>(null);
   if (open) return <MemberDetail id={open} onBack={() => { setOpen(null); reload(); }} />;
   return (
@@ -49,6 +52,10 @@ export default function AdminMembers() {
             {REGIONS.filter((r) => !['cn', 'abroad'].includes(r.code)).map((r) => <option key={r.code} value={r.code}>{r.name.ko}</option>)}
           </optgroup>
         </select>
+        <select value={f.programId} onChange={(e) => setF({ ...f, programId: e.target.value })} aria-label="신청한 프로그램">
+          <option value="">모든 프로그램</option>
+          {programs.map((p) => <option key={p.id} value={p.id}>{p.title.ko} 신청자</option>)}
+        </select>
         <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} aria-label="권한">
           <option value="">모든 권한</option>
           {Object.entries(ROLE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -62,7 +69,7 @@ export default function AdminMembers() {
           </div>
           {me?.role === 'super' && <p className="muted small">지금 화면에 걸러진 회원만 내려받아요. 개인정보가 담긴 파일이니 공유하지 말고, 다 쓰면 지워 주세요.</p>}
           <table className="stack list">
-            <thead><tr><th>이름</th><th>사는 지역</th><th>아이디</th><th>전화</th><th>분류</th><th>신청</th><th>가입일</th></tr></thead>
+            <thead><tr><th>이름</th><th>사는 지역</th><th>아이디</th><th>전화</th><th>분류</th><th>참여한 프로그램</th><th>가입일</th></tr></thead>
             <tbody>
               {data.map((m) => (
                 <tr key={m.id} onClick={() => setOpen(m.id)} className="clickable">
@@ -71,7 +78,7 @@ export default function AdminMembers() {
                   <td>{m.username}</td>
                   <td className="nowrap">{phoneFmt(m.phone)}</td>
                   <td>{m.tags.map((t) => TAGS[t] ?? t).join(', ')}</td>
-                  <td className="num">{m.applications}</td>
+                  <td className="joined">{m.joined.length === 0 ? <span className="muted">{m.applications ? `신청 ${m.applications}건` : '-'}</span> : <>{m.joined.slice(0, 3).map((j) => <span key={j.id} className="jchip">{j.title}</span>)}{m.joined.length > 3 && <span className="muted small"> 외 {m.joined.length - 3}개</span>}</>}</td>
                   <td className="nowrap">{fmtDate(m.createdAt)}</td>
                 </tr>
               ))}
@@ -85,7 +92,10 @@ export default function AdminMembers() {
 
 interface Detail {
   member: PublicMember; children: Child[]; volunteers: VolunteerLog[];
-  applications: { id: string; programTitle: L10n; status: string; participantName: string; createdAt: string }[];
+  applications: {
+    id: string; programId: string; programTitle: L10n; status: string; participantName: string; createdAt: string; category?: string; runStart?: string; runEnd?: string;
+    trackNames: L10n[]; attended: number; sessionsHeld: number; certificateId?: string; party?: { adults: number; kids: number }; amount?: number; paidAt?: string; ride?: L10n;
+  }[];
 }
 
 function MemberDetail({ id, onBack }: { id: string; onBack(): void }) {
@@ -131,9 +141,30 @@ function MemberDetail({ id, onBack }: { id: string; onBack(): void }) {
       {memo !== null && <button className="btn ghost" onClick={() => run(() => call('setMemberTags', { id, tags: m.tags, adminMemo: memo })).then(() => { setMemo(null); reload(); })}>메모 저장</button>}
 
       {data.children.length > 0 && (<><h3 className="h4">자녀</h3><ul className="plain">{data.children.map((c) => <li key={c.id}>{c.name} · {c.birthYear}년생 · {c.relation}</li>)}</ul></>)}
-      <h3 className="h4">신청 내역</h3>
+      <h3 className="h4">프로그램 참여 이력</h3>
+      {(() => {
+        const joined = data.applications.filter((a) => ['approved', 'completed'].includes(a.status));
+        const titles = [...new Set(joined.map((a) => a.programTitle.ko))];
+        const done = data.applications.filter((a) => a.status === 'completed').length;
+        return titles.length > 0 && <p className="joined-sum">참여 {titles.length}개 프로그램{done ? ` · 수료 ${done}건` : ''}: {titles.map((t) => <span key={t} className="jchip">{t}</span>)}</p>;
+      })()}
       {data.applications.length === 0 ? <Empty>신청 내역이 없어요.</Empty> : (
-        <ul className="plain">{data.applications.map((a) => <li key={a.id}>{fmtDate(a.createdAt)} · {a.programTitle.ko} · {a.participantName} <AppStatusBadge status={a.status} /></li>)}</ul>
+        <table className="stack list history">
+          <thead><tr><th>프로그램</th><th>분야</th><th>운영 기간</th><th>참여자</th><th>상태</th><th>출석·수료</th><th>신청일</th></tr></thead>
+          <tbody>
+            {data.applications.map((a) => (
+              <tr key={a.id}>
+                <td><b>{a.programTitle.ko}</b>{a.trackNames.length > 0 && <small className="muted"> · {a.trackNames.map((n) => n.ko).join(', ')}</small>}</td>
+                <td>{a.category ? CAT[a.category] ?? a.category : ''}</td>
+                <td className="nowrap">{a.runStart || a.runEnd ? `${a.runStart ? fmtDate(a.runStart) : ''} ~ ${a.runEnd ? fmtDate(a.runEnd) : ''}` : <span className="muted">-</span>}</td>
+                <td>{a.party ? `가족 ${a.party.adults + a.party.kids}명 (어른 ${a.party.adults}·아이 ${a.party.kids})` : a.participantName}{a.ride && <><br /><small className="muted">{a.ride.ko}</small></>}{!!a.amount && <><br /><small className={a.paidAt ? 'paid' : 'no-photo'}>{a.amount.toLocaleString()}원 · {a.paidAt ? '입금 확인' : '입금 전'}</small></>}</td>
+                <td><AppStatusBadge status={a.status} /></td>
+                <td className="nowrap">{a.sessionsHeld > 0 ? `출석 ${a.attended}/${a.sessionsHeld}회` : <span className="muted">-</span>}{a.certificateId && <><br /><small className="paid">수료증 발급</small></>}</td>
+                <td className="nowrap">{fmtDate(a.createdAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
       {data.volunteers.length > 0 && (<><h3 className="h4">자원봉사</h3><ul className="plain">{data.volunteers.map((v) => <li key={v.id}>{fmtDate(v.date)} · {v.content} · {v.hours}시간</li>)}</ul></>)}
 

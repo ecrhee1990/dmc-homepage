@@ -5,7 +5,7 @@ import { RegionFields, regionValue } from '../components/RegionFields';
 import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Consent, Field, useAction } from '../components/ui';
-import { errText } from '../i18n';
+import { errText, pick } from '../i18n';
 
 function useReturnTo() {
   const [sp] = useSearchParams();
@@ -59,6 +59,7 @@ export function Signup() {
   const smsReady = !!site && (site.smsConfigured || site.mode === 'preview');
   const nav = useNavigate();
   const { returnTo, fallback } = useReturnTo();
+  const forProgram = site?.programs.find((p) => returnTo.includes(`/programs/${p.id}/apply`));
   const [f, setF] = useState({ username: '', password: '', password2: '', name: '', nameZh: '', phone: '', email: '', wechatId: '', koreanLevel: '', lang });
   const [region, setRegion] = useState(regionValue());
   const [code, setCode] = useState('');
@@ -87,6 +88,7 @@ export function Signup() {
   return (
     <section className="band narrow auth">
       <h1 className="h2">{t('signup.title')}</h1>
+      {forProgram && <Alert kind="info">{t('reg.forProgram', { p: pick(forProgram.title, lang) })}</Alert>}
       <div className="perks">
         <b>{t('signup.perksTitle')}</b>
         <ul>{['perk1', 'perk2', 'perk3', 'perk4'].map((k) => <li key={k}>{t(`signup.${k}`)}</li>)}</ul>
