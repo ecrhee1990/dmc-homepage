@@ -25,7 +25,7 @@ interface MyData {
 }
 
 export default function MyPage() {
-  const { t, lang, path, me, meLoaded, setMe, site } = useApp();
+  const { t, lang, path, me, meLoaded, setMe, site, refreshSite } = useApp();
   const { data, error, reload } = useLoad<MyData>('myPage', undefined, [me?.id]);
   const { run, busy, error: actErr } = useAction();
   useEffect(() => {
@@ -36,7 +36,7 @@ export default function MyPage() {
   if (!data) return <p className="band">{error || t('loading')}</p>;
   const m = data.member;
   const cancel = async (id: string) => {
-    if (await run(() => call('cancelApplication', { id }))) reload();
+    if (await run(() => call('cancelApplication', { id }))) { reload(); refreshSite().catch(() => {}); }
   };
   return (
     <section className="band mypage">

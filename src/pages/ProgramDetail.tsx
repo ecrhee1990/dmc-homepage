@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../App';
 import { Alert, PhotoFigure, StatusBadge, photoSrc } from '../components/ui';
@@ -7,8 +7,9 @@ import { fmtDate, periodText, pick } from '../i18n';
 
 export default function ProgramDetail() {
   const { id } = useParams();
-  const { site, lang, t, path, me } = useApp();
+  const { site, lang, t, path, me, refreshSite } = useApp();
   const nav = useNavigate();
+  useEffect(() => { refreshSite().catch(() => {}); }, [id, refreshSite]); // fresh seats-left count
   const p = site!.programs.find((x) => x.id === id);
   const [choice, setChoice] = useState<string>('');
   if (!p) return <section className="band"><p>{t('err.not_found')}</p></section>;

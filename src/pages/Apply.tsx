@@ -12,7 +12,8 @@ export default function Apply() {
   const { id } = useParams();
   const [sp] = useSearchParams();
   const loc = useLocation();
-  const { site, lang, t, path, me, meLoaded } = useApp();
+  const { site, lang, t, path, me, meLoaded, refreshSite } = useApp();
+  useEffect(() => { refreshSite().catch(() => {}); }, [id, refreshSite]); // fresh seats-left count
   const p = site!.programs.find((x) => x.id === id);
   const [tracks, setTracks] = useState<string[]>((sp.get('tracks') ?? '').split(',').filter(Boolean));
   const [who, setWho] = useState<'self' | 'child'>(p?.guardianRequired ? 'child' : 'self');
@@ -83,7 +84,7 @@ export default function Apply() {
     const r = await run(() =>
       call('apply', { programId: p.id, trackIds: tracks, participant, region, memo, consentPrivacy: cPrivacy, consentPhoto: cPhoto, consentGuardian: cGuardian, consentPeople: cPeople, consentIds: cIds, ride: ride === '' ? undefined : Number(ride), people: p.peopleInfo ? people.map((x) => ({ ...x, id: x.id.replace(/\D/g, '') })) : undefined, party: p.groupApply ? { adults: Number(party.adults), kids: Number(party.kids), kidsNote: party.kidsNote } : undefined }),
     );
-    if (r) { setResult(r as never); setDone(true); }
+    if (r) { setResult(r as never); setDone(true); refreshSite().catch(() => {}); }
   };
   const year = new Date().getFullYear();
   return (

@@ -298,6 +298,10 @@ function Root() {
   useEffect(() => {
     refreshSite().catch(() => setSite(null));
     call<PublicMember | null>('me').then(setMe).catch(() => setMe(null)).finally(() => setMeLoaded(true));
+    // Seats left and program states change as people apply: fetch them again when the page comes back into view.
+    const onShow = () => { if (document.visibilityState === 'visible') refreshSite().catch(() => {}); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
   }, [refreshSite]);
   return (
     <Routes>
