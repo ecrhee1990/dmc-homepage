@@ -13,7 +13,7 @@ import type {
   Role, Settings, SiteInfo, VerifyState, VolunteerLog,
 } from './types';
 import { seed } from './seed';
-import { ID_KEEP_DAYS, idProblem, rideChoices } from './ids';
+import { ID_KEEP_DAYS, idProblem, nameProblem, rideChoices } from './ids';
 export { ID_KEEP_DAYS, idProblem };
 import { blogFeedUrl, isBlogId, parseNaverRss, type BlogItem } from './blog';
 import { blogPostViewUrl, parseBlogPostHtml, parseBlogUrl } from './blogPost';
@@ -305,6 +305,8 @@ function cleanPeople(c: Ctx, raw: unknown, count: number): Person[] {
     const sex = x?.sex === 'M' || x?.sex === 'F' ? x.sex : '';
     const nat = x?.nat === 'kr' || x?.nat === 'foreign' ? x.nat : '';
     if (!name || !birth || !sex || !nat) throw new AppError(`people_row_${i + 1}`);
+    const badName = nameProblem(name);
+    if (badName) throw new AppError(`${badName}_${i + 1}`);
     if (nat === 'foreign' && x?.idNone) return { name, birth, sex, nat, idNone: true };
     const digits = String(x?.id ?? '').replace(/\D/g, '');
     const bad = idProblem(digits, birth, sex, nat);

@@ -5,7 +5,7 @@ import { useApp } from '../App';
 import { call } from '../api';
 import { Alert, Consent, Field, QrBox, useAction } from '../components/ui';
 import { errText, pick } from '../i18n';
-import { ID_KEEP_DAYS, idProblem, rideChoices } from '../../shared/ids';
+import { ID_KEEP_DAYS, cleanNameInput, idProblem, nameProblem, rideChoices } from '../../shared/ids';
 import { RegionFields, regionValue } from '../components/RegionFields';
 
 export default function Apply() {
@@ -150,7 +150,10 @@ export default function Apply() {
               return (
                 <div key={i} className="person-card">
                   <h3 className="h4">{t('people.n', { n: i + 1 })}</h3>
-                  <Field label={`${t('people.name')} *`}><input value={x.name} autoComplete="off" onChange={(e) => set({ name: e.target.value })} /></Field>
+                  <Field label={`${t('people.name')} *`} hint={t('people.nameHint')}><input value={x.name} autoComplete="off" lang="en" placeholder={t('people.namePh')}
+                    onChange={(e) => set({ name: (e.nativeEvent as InputEvent).isComposing ? e.target.value : cleanNameInput(e.target.value) })}
+                    onCompositionEnd={(e) => set({ name: cleanNameInput((e.target as HTMLInputElement).value) })}
+                    onBlur={(e) => set({ name: cleanNameInput(e.target.value).trim() })} /></Field>
                   <div className="person-row">
                     <Field label={`${t('people.birth')} *`}><input type="date" value={x.birth} max={new Date().toISOString().slice(0, 10)} onChange={(e) => set({ birth: e.target.value })} /></Field>
                     <fieldset className="choices two">
@@ -285,6 +288,8 @@ const emptyPerson = (): PersonIn => ({ name: '', birth: '', sex: '', nat: '', id
 /** Same checks as the server, so mistakes show next to the person before sending. */
 function personProblem(x: PersonIn): string | null {
   if (!x.name.trim() || !x.birth || !x.sex || !x.nat) return 'people_row';
+  const badName = nameProblem(x.name);
+  if (badName) return badName;
   if (x.nat === 'foreign' && x.idNone) return null;
   return idProblem(x.id.replace(/\D/g, ''), x.birth, x.sex, x.nat);
 }

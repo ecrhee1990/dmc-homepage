@@ -22,3 +22,17 @@ export function rideChoices(p: Pick<Program, 'rideOptions'>): L10n[] {
   const zh = (p.rideOptions?.zh ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
   return ko.map((k, i) => ({ ko: k, zh: zh[i] || k }));
 }
+
+/** Participant names for travel insurance: Hangul only (주민등록상 한글 이름) or Latin letters only
+ *  (passport / 외국인등록증 English name). Chinese characters and mixed scripts are refused. */
+export function nameProblem(name: string): string | null {
+  const n = name.trim();
+  if (!n) return 'people_row';
+  if (/^[가-힣]+(?: [가-힣]+)*$/.test(n)) return null;
+  if (/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(n)) return null;
+  return 'name_script';
+}
+
+/** Typing filter for that field: drops anything that is not Hangul, Latin letters, space, hyphen or apostrophe
+ *  (Chinese characters cannot be entered), and writes Latin letters in capitals as on a passport. */
+export const cleanNameInput = (v: string) => v.replace(/[^가-힣ㄱ-ㅎㅏ-ㅣA-Za-z '\-]/g, '').toUpperCase().replace(/ {2,}/g, ' ');
