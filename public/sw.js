@@ -70,6 +70,8 @@ self.addEventListener('push', (e) => {
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     tag: d.tag || undefined,
+    renotify: !!d.tag, // a new alert with the same tag still rings instead of silently replacing the old one
+    vibrate: [200, 100, 200],
     data: { url: d.url || '/' },
   }));
 });

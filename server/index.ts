@@ -53,7 +53,9 @@ const env: Env = {
   // Push messages to phones and browsers (Web Push). Keys are made once and kept in the data file.
   async sendPush(subs, payload) {
     if (!db.vapid) return { ok: 0, failed: ['no keys'] };
-    const opts = { vapidDetails: { subject: `${(process.env.SITE_URL || 'https://happymc.kr').replace(/\/$/, '')}/ko/contact`, publicKey: db.vapid.publicKey, privateKey: db.vapid.privateKey }, TTL: 24 * 3600 };
+    const opts = { vapidDetails: { subject: `${(process.env.SITE_URL || 'https://happymc.kr').replace(/\/$/, '')}/ko/contact`, publicKey: db.vapid.publicKey, privateKey: db.vapid.privateKey }, TTL: 24 * 3600,
+      // 'high' asks Google/Apple to wake the phone now; with the default 'normal' an idle Android phone can hold it for a long time.
+      urgency: 'high' as const };
     const body = JSON.stringify(payload);
     const failed: string[] = [];
     let ok = 0;
