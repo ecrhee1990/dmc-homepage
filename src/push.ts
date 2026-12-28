@@ -46,7 +46,8 @@ const wanted = (): Partial<PushPrefs> => { try { return JSON.parse(localStorage.
 export async function syncPush(lang: 'ko' | 'zh', isStaff: boolean) {
   const w = wanted();
   if ((!w.news && !w.staff) || pushSupport() || Notification.permission !== 'granted') return;
-  await setPush({ news: !!w.news, staff: !!w.staff && isStaff }, lang).catch(() => undefined);
+  // Never send staff: false here, so the server's default (staff devices get staff alerts) still applies.
+  await setPush({ news: !!w.news, ...(w.staff && isStaff ? { staff: true } : {}) }, lang).catch(() => undefined);
 }
 
 /** Ask permission (first time), subscribe, and save which notices this device wants. */

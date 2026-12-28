@@ -18,6 +18,7 @@ import { Login, Signup, FindAccount } from './pages/Auth';
 import MyPage from './pages/MyPage';
 import CertificateView from './pages/Certificate';
 import InstallApp, { isStandalone, showInstallCard } from './components/InstallApp';
+import AlertPrompt from './components/AlertPrompt';
 import Admin from './admin/Admin';
 import emblemUrl from './assets/logo-emblem.webp';
 import fullLogoUrl from './assets/logo-full.webp';
@@ -293,6 +294,7 @@ function Layout({ children }: { children: ReactNode }) {
           </NavLink>
         ))}
       </nav>
+      {!IS_ARTIFACT && <AlertPrompt />}
       {!IS_ARTIFACT && isHome && <InstallApp top />}
       <main id="main">{site ? children : <p className="band">{tr('loading')}</p>}</main>
       {!IS_ARTIFACT && !isHome && <InstallApp />}

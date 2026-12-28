@@ -246,6 +246,7 @@ export interface PushSub {
   news: boolean; // new notices and programs
   staff: boolean; // new sign-ups and applications (staff only)
   createdAt: string;
+  staffOff?: boolean; // a staff member turned staff alerts off on this device in admin 알림 설정
   device?: string; // e.g. "안드로이드 · 앱", shown in admin 알림 설정
   lastOkAt?: string; // last push the push service accepted
   lastFail?: string; // last error from the push service (time + reason)

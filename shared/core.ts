@@ -913,7 +913,10 @@ export const handlers: Record<string, Handler> = {
       if (actor) s.memberId = actor.id;
       if (a.device) s.device = str(a.device, 60);
       if (typeof a.news === 'boolean') s.news = a.news;
-      if (typeof a.staff === 'boolean') s.staff = a.staff && isStaff(actor);
+      if (typeof a.staff === 'boolean') { s.staff = a.staff && isStaff(actor); s.staffOff = !a.staff; }
+      // A staff member who turns on any alerts on a device also gets new sign-up / application alerts there,
+      // unless they switched those off in admin 알림 설정.
+      else if (isStaff(actor) && s.news && !s.staffOff) s.staff = true;
       return { news: s.news, staff: s.staff };
     },
   },

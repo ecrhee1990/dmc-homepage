@@ -87,7 +87,7 @@ export default function MyPage() {
 
         <section className="panel" id="alerts">
           <h2 className="h3">{t('my.notices')}</h2>
-          <PushToggle kind="news" label={t('push.news')} hint={t('push.newsHint')} />
+          <PushToggle kind="news" label={t('push.news')} hint={me.role !== 'member' ? '새 공지·프로그램과 함께, 관리자 알림(새 가입·신청)도 이 기기로 와요.' : t('push.newsHint')} />
           {data.notices.length === 0 ? <Empty>{t('my.noNotices')}</Empty> : (
             <ul className="notices">
               {data.notices.map((n) => (
