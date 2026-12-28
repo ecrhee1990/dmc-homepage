@@ -1,6 +1,6 @@
 // App mode (installed homepage): keeps the screens working on a weak signal and shows a friendly
 // page when there is no internet. Member data (/api) is never stored on the phone.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const PAGES = `dmc-pages-${VERSION}`;
 const STATIC = `dmc-static-${VERSION}`;
 const OFFLINE = '/offline.html';
@@ -65,15 +65,31 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || '다문화행복센터', {
+  const zh = (d.url || '').startsWith('/zh');
+  e.waitUntil(self.registration.showNotification(d.title || (zh ? '多文化幸福中心' : '다문화행복센터'), {
     body: d.body || '',
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
+    icon: '/icons/icon-192.png', // center logo, shown large beside the text
+    badge: '/icons/badge-96.png', // small white logo in the Android status bar
     tag: d.tag || undefined,
-    renotify: !!d.tag, // a new alert with the same tag still rings instead of silently replacing the old one
+    renotify: !!d.tag,
+    requireInteraction: !!d.sticky, // staff alerts stay on screen until tapped or swiped (on computers)
     vibrate: [200, 100, 200],
+    timestamp: Date.now(),
+    actions: [{ action: 'open', title: zh ? '查看' : '바로 보기' }],
     data: { url: d.url || '/' },
   }));
+});
+
+// The phone replaced this device's push address: subscribe again and tell the server, keeping the device's settings.
+self.addEventListener('pushsubscriptionchange', (e) => {
+  e.waitUntil((async () => {
+    const old = e.oldSubscription;
+    const key = (old && old.options && old.options.applicationServerKey)
+      || (await fetch('/api/rpc/pushKey', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'dmc' }, body: '{}' }).then((r) => r.json()).then((j) => { const k = (j.result || j).key; const raw = atob((k + '='.repeat((4 - (k.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); }));
+    const sub = e.newSubscription || (await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+    const j = sub.toJSON();
+    await fetch('/api/rpc/pushRenew', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'dmc' }, body: JSON.stringify({ oldEndpoint: old && old.endpoint, endpoint: j.endpoint, keys: j.keys }) });
+  })().catch(() => undefined));
 });
 
 self.addEventListener('notificationclick', (e) => {

@@ -342,7 +342,7 @@ function Completion() {
 
 /** Shows how many devices get staff alerts and sends a test alert to this admin's devices. */
 function PushCheck() {
-  const { data, reload } = useLoad<{ ready: boolean; mine: number; staff: number; news: number }>('pushDiag');
+  const { data, reload } = useLoad<{ ready: boolean; mine: number; staff: number; news: number; devices?: { device: string; createdAt: string; lastOkAt?: string; lastFail?: string }[] }>('pushDiag');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   if (!data) return null;
@@ -359,6 +359,17 @@ function PushCheck() {
       <span className="muted small">관리자 알림을 켠 기기: 내 계정 {data.mine}대 · 관리자 전체 {data.staff}대 · 소식 알림 회원 기기 {data.news}대{!data.ready && ' · 서버 알림 준비 안 됨'}</span>
       <button type="button" className="btn ghost" disabled={busy} onClick={test}>테스트 알림 보내기</button>
       {msg && <p className="small" style={{ flexBasis: '100%' }}>{msg}</p>}
+      {!!data.devices?.length && (
+        <ul className="small" style={{ flexBasis: '100%', margin: '4px 0 0', paddingLeft: 18 }}>
+          {data.devices.map((d, i) => (
+            <li key={i}>
+              {d.device || '기기'} · 켠 날 {d.createdAt.slice(0, 10)}
+              {d.lastFail ? <span style={{ color: '#c0392b' }}> · 마지막 전송 실패 ({new Date(d.lastFail.slice(0, 24)).toLocaleString('ko-KR')})</span>
+                : d.lastOkAt ? <> · 마지막 전송 {new Date(d.lastOkAt).toLocaleString('ko-KR')}</> : ' · 아직 보낸 알림 없음'}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

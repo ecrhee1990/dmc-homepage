@@ -41,7 +41,7 @@ export interface Env {
   sealId?(plain: string): string;
   openId?(sealed: string): string;
   /** Send a push message to these subscriptions (server only). Gone subscriptions are removed by the server. */
-  sendPush?(subs: PushSub[], payload: { title: string; body: string; url: string; tag?: string }): Promise<{ ok: number; failed: string[] }>;
+  sendPush?(subs: PushSub[], payload: { title: string; body: string; url: string; tag?: string; sticky?: boolean }): Promise<{ ok: number; failed: string[] }>;
 }
 
 export class AppError extends Error {
@@ -203,7 +203,7 @@ function announcePost(c: Ctx, p: Post) {
   return broadcast(c, { ko: `[${l.ko}] ${p.title.ko || p.title.zh}`, zh: `【${l.zh}】${p.title.zh || p.title.ko}` }, `/${p.type === 'life' ? 'life' : 'news'}/${p.id}`);
 }
 
-function pushTo(c: Ctx, pick: (s: PushSub) => boolean, payload: { title: string; body: string; url: string; tag?: string }) {
+function pushTo(c: Ctx, pick: (s: PushSub) => boolean, payload: { title: string; body: string; url: string; tag?: string; sticky?: boolean }) {
   const subs = (c.db.pushSubs ?? []).filter(pick);
   if (subs.length && c.env.sendPush) c.env.sendPush(subs, payload).catch(() => undefined);
 }
@@ -211,11 +211,15 @@ function pushTo(c: Ctx, pick: (s: PushSub) => boolean, payload: { title: string;
 const isStaff = (m?: Member | null) => !!m && (m.role === 'staff' || m.role === 'super');
 
 /** New sign-up or application: a notice for every staff member, and a push to staff devices that turned it on. */
+const STAFF_TITLE: Record<string, string> = { signup: '👋 새 회원이 가입했어요', apply: '📝 새 프로그램 신청이 들어왔어요', paid: '💰 입금이 확인됐어요' };
 function alertStaff(c: Ctx, message: L10n, url: string, tag: string) {
   const staff = c.db.members.filter(isStaff);
   for (const s of staff) c.db.notices.push({ id: c.env.randomId(), memberId: s.id, message, createdAt: iso(c.env), read: false, sms: 'none', url });
   const ids = new Set(staff.map((s) => s.id));
-  pushTo(c, (s) => s.staff && !!s.memberId && ids.has(s.memberId), { title: '다문화행복센터 관리자', body: message.ko, url: `/ko${url}`, tag });
+  const title = STAFF_TITLE[tag] ?? '🔔 다문화행복센터 관리자';
+  const body = message.ko.replace(/^(새 회원 가입|새 신청(\(대기\))?|입금 자동 확인): /, (_m, k: string) => (k.startsWith('새 신청(대기)') ? '대기자 · ' : ''));
+  // Each alert gets its own tag so several sign-ups stack on the phone instead of replacing each other.
+  pushTo(c, (s) => s.staff && !!s.memberId && ids.has(s.memberId), { title, body, url: `/ko${url}`, tag: `${tag}-${c.env.randomId()}`, sticky: true });
 }
 
 /** A new notice or program for everyone: listed in each member's 알림 and pushed to devices that turned news on. */
@@ -879,7 +883,11 @@ export const handlers: Record<string, Handler> = {
   // Header bell: how many unread notices (own notices plus center-wide announcements).
   myAlerts: {
     level: 'member',
-    fn: ({ db, actor }) => ({ unread: myNotices(db, actor!).filter((n) => !n.read).length }),
+    fn: ({ db, actor }) => {
+      const unread = myNotices(db, actor!).filter((n) => !n.read);
+      const top = unread[0];
+      return { unread: unread.length, latest: top ? { id: top.id, message: top.message, url: top.url, createdAt: top.createdAt } : null };
+    },
   },
   pushKey: {
     level: 'public',
@@ -903,9 +911,24 @@ export const handlers: Record<string, Handler> = {
       s.keys = keys;
       s.lang = a.lang === 'zh' ? 'zh' : 'ko';
       if (actor) s.memberId = actor.id;
+      if (a.device) s.device = str(a.device, 60);
       if (typeof a.news === 'boolean') s.news = a.news;
       if (typeof a.staff === 'boolean') s.staff = a.staff && isStaff(actor);
       return { news: s.news, staff: s.staff };
+    },
+  },
+  // The browser replaced this device's push address (pushsubscriptionchange in sw.js): keep its settings.
+  pushRenew: {
+    level: 'public',
+    write: true,
+    fn: ({ db }, a) => {
+      const endpoint = str(a.endpoint, 1000);
+      const keys = { p256dh: str(a.keys?.p256dh, 200), auth: str(a.keys?.auth, 200) };
+      if (!/^https:\/\//.test(endpoint) || !keys.p256dh || !keys.auth) throw new AppError('bad_request');
+      const s = (db.pushSubs ?? []).find((x) => x.endpoint === a.oldEndpoint);
+      if (!s || (db.pushSubs ?? []).some((x) => x.endpoint === endpoint)) return { ok: false };
+      Object.assign(s, { endpoint, keys, lastFail: undefined });
+      return { ok: true };
     },
   },
   pushStatus: {
@@ -926,6 +949,8 @@ export const handlers: Record<string, Handler> = {
         mine: subs.filter((s) => s.staff && s.memberId === actor!.id).length,
         staff: subs.filter((s) => s.staff && s.memberId && staffIds.has(s.memberId)).length,
         news: subs.filter((s) => s.news).length,
+        devices: subs.filter((s) => s.staff && s.memberId === actor!.id)
+          .map((s) => ({ device: s.device ?? '', createdAt: s.createdAt, lastOkAt: s.lastOkAt, lastFail: s.lastFail })),
       };
     },
   },
@@ -935,7 +960,7 @@ export const handlers: Record<string, Handler> = {
       const subs = (db.pushSubs ?? []).filter((s) => s.staff && s.memberId === actor!.id);
       if (!subs.length) return { devices: 0, ok: 0, failed: [] };
       if (!env.sendPush) throw new AppError('push_unavailable');
-      const r = await env.sendPush(subs, { title: '다문화행복센터 관리자', body: '테스트 알림이에요. 이 알림이 보이면 관리자 알림이 잘 켜진 거예요.', url: '/ko/admin', tag: 'test' });
+      const r = await env.sendPush(subs, { title: '다문화행복센터 관리자', body: '테스트 알림이에요. 이 알림이 보이면 관리자 알림이 잘 켜진 거예요.', url: '/ko/admin', tag: `test-${env.randomId()}`, sticky: true });
       return { devices: subs.length, ...r };
     },
   },

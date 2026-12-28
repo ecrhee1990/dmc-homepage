@@ -32,6 +32,23 @@ const b64ToBytes = (s: string) => {
   return Uint8Array.from(raw, (ch) => ch.charCodeAt(0));
 };
 
+const deviceLabel = () => {
+  const ua = navigator.userAgent;
+  const os = /android/i.test(ua) ? (/samsung/i.test(ua) ? '갤럭시' : '안드로이드') : isIos() ? '아이폰' : /mac/i.test(ua) ? '맥' : /windows/i.test(ua) ? '윈도우 PC' : '기기';
+  const app = standalone() ? '앱' : /samsungbrowser/i.test(ua) ? '삼성 인터넷' : /edg\//i.test(ua) ? '엣지' : /chrome/i.test(ua) ? '크롬' : /safari/i.test(ua) ? '사파리' : '브라우저';
+  return `${os} · ${app}`;
+};
+const WANT = 'dmc-push-want';
+const wanted = (): Partial<PushPrefs> => { try { return JSON.parse(localStorage.getItem(WANT) || '{}'); } catch { return {}; } };
+
+/** Called when the site opens: if this device had alerts on, make sure the server still has its current push address.
+ *  Phones sometimes renew that address (or the server dropped an expired one), and then alerts silently stop. */
+export async function syncPush(lang: 'ko' | 'zh', isStaff: boolean) {
+  const w = wanted();
+  if ((!w.news && !w.staff) || pushSupport() || Notification.permission !== 'granted') return;
+  await setPush({ news: !!w.news, staff: !!w.staff && isStaff }, lang).catch(() => undefined);
+}
+
 /** Ask permission (first time), subscribe, and save which notices this device wants. */
 export async function setPush(prefs: Partial<PushPrefs>, lang: 'ko' | 'zh'): Promise<PushPrefs> {
   const blocked = pushSupport();
@@ -48,7 +65,8 @@ export async function setPush(prefs: Partial<PushPrefs>, lang: 'ko' | 'zh'): Pro
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
   }
   const j = sub.toJSON();
-  const r = await call<PushPrefs>('pushSubscribe', { endpoint: j.endpoint, keys: j.keys, lang, ...prefs });
+  const r = await call<PushPrefs>('pushSubscribe', { endpoint: j.endpoint, keys: j.keys, lang, device: deviceLabel(), ...prefs });
+  try { localStorage.setItem(WANT, JSON.stringify({ news: r.news, staff: r.staff })); } catch { /* private mode */ }
   if (!r.news && !r.staff) { await call('pushUnsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); }
   return r;
 }

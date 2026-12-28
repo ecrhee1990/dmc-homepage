@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BrowserRouter, MemoryRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams, Link } from 'react-router-dom';
-import type { Lang, PublicMember, SiteInfo } from '../shared/types';
+import type { L10n, Lang, PublicMember, SiteInfo } from '../shared/types';
+import { syncPush } from './push';
 import { call, IS_ARTIFACT } from './api';
-import { t } from './i18n';
+import { pick, t } from './i18n';
 import Home from './pages/Home';
 import About from './pages/About';
 import Programs from './pages/Programs';
@@ -145,20 +146,47 @@ function FootInfo() {
   );
 }
 
+type Latest = { id: string; message: L10n; url?: string; createdAt: string };
+
 /** Header bell: unread notices (application news, staff alerts, new notices and programs). */
 function Bell() {
   const { path, t: tr, me } = useApp();
   const loc = useLocation();
+  const { lang } = useApp();
+  const nav = useNavigate();
   const [n, setN] = useState(0);
+  const [toast, setToast] = useState<Latest | null>(null);
+  const seen = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (!me || IS_ARTIFACT) return;
-    call<{ unread: number }>('myAlerts').then((r) => setN(r.unread)).catch(() => undefined);
+    // While the site is open, look for new alerts every 30 seconds and show them as a pop-up card.
+    const check = () => call<{ unread: number; latest: Latest | null }>('myAlerts').then((r) => {
+      setN(r.unread);
+      const id = r.latest?.id ?? null;
+      if (seen.current !== undefined && id && id !== seen.current) setToast(r.latest);
+      seen.current = id;
+    }).catch(() => undefined);
+    check();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') check(); }, 30_000);
+    return () => clearInterval(timer);
   }, [me, loc.pathname]);
+  useEffect(() => { if (toast) { const h = setTimeout(() => setToast(null), 12_000); return () => clearTimeout(h); } }, [toast]);
   return (
+    <>
+    {toast && (
+      <div className="alert-toast" role="status">
+        <button type="button" className="alert-toast-body" onClick={() => { setToast(null); nav(toast.url ? (toast.url.startsWith(`/${lang}`) ? toast.url : path(toast.url)) : `${path('/mypage')}#alerts`); }}>
+          <img src={emblemUrl} alt="" width={40} height={38} />
+          <span><b>{tr('center')}</b><span>{pick(toast.message, lang)}</span></span>
+        </button>
+        <button type="button" className="alert-toast-x" aria-label="닫기" onClick={() => setToast(null)}>×</button>
+      </div>
+    )}
     <Link to={`${path('/mypage')}#alerts`} className="bell" aria-label={`${tr('alerts.bell')}${n ? ` ${n}` : ''}`}>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
       {n > 0 && <span className="bell-n">{n > 99 ? '99+' : n}</span>}
     </Link>
+    </>
   );
 }
 
@@ -297,7 +325,11 @@ function Root() {
   const refreshSite = useCallback(async () => setSite(await call<SiteInfo>('getSite')), []);
   useEffect(() => {
     refreshSite().catch(() => setSite(null));
-    call<PublicMember | null>('me').then(setMe).catch(() => setMe(null)).finally(() => setMeLoaded(true));
+    call<PublicMember | null>('me').then((m) => {
+      setMe(m);
+      // Re-register this device's alerts if they were turned on here (the push address can change on its own).
+      if (!IS_ARTIFACT) syncPush(location.pathname.startsWith('/zh') ? 'zh' : 'ko', !!m && m.role !== 'member').catch(() => undefined);
+    }).catch(() => setMe(null)).finally(() => setMeLoaded(true));
     // Seats left and program states change as people apply: fetch them again when the page comes back into view.
     const onShow = () => { if (document.visibilityState === 'visible') refreshSite().catch(() => {}); };
     document.addEventListener('visibilitychange', onShow);

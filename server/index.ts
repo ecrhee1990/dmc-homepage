@@ -59,13 +59,16 @@ const env: Env = {
     const body = JSON.stringify(payload);
     const failed: string[] = [];
     let ok = 0;
-    await Promise.all(subs.map((s) => webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body, opts).then(() => { ok += 1; }).catch((e: { statusCode?: number; body?: string; message?: string }) => {
+    await Promise.all(subs.map((s) => webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body, opts).then(() => { ok += 1; const x = db.pushSubs?.find((y) => y.id === s.id); if (x) { x.lastOkAt = new Date().toISOString(); x.lastFail = undefined; } }).catch((e: { statusCode?: number; body?: string; message?: string }) => {
       const host = (() => { try { return new URL(s.endpoint).hostname; } catch { return '?'; } })();
+      const x = db.pushSubs?.find((y) => y.id === s.id);
+      if (x) x.lastFail = `${new Date().toISOString()} ${e?.statusCode ?? ''} ${String(e?.body ?? e?.message ?? '').slice(0, 80)}`.trim();
       failed.push(`${host} ${e?.statusCode ?? ''} ${String(e?.body ?? e?.message ?? '').slice(0, 120)}`.trim());
       // 404/410: the browser or app no longer has this subscription.
       if (e?.statusCode === 404 || e?.statusCode === 410) { db.pushSubs = (db.pushSubs ?? []).filter((x) => x.id !== s.id); save(); }
       console.warn('push failed', host, e?.statusCode ?? e);
     })));
+    save();
     return { ok, failed };
   },
   mode: LIVE ? 'live' : 'preview',
