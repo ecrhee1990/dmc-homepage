@@ -395,17 +395,21 @@ function cleanRegion(v: any): Region {
 
 /** Who a group text goes to. news: members who agreed to texts (optionally by tag / region);
  *  program: everyone with a pending or approved application to that program (a notice about it). */
-function smsTargets(db: DB, a: any): { list: Member[]; target: string; kind: 'news' | 'program' } {
+function smsTargets(db: DB, a: any): { list: Member[]; all?: Member[]; target: string; kind: 'news' | 'program' } {
   if (a?.kind === 'program') {
     const p = need(db.programs.find((x) => x.id === a.programId));
     const statuses = a.includePending === false ? ['approved'] : ['pending', 'approved'];
     const ids = new Set(db.applications.filter((x) => x.programId === p.id && statuses.includes(x.status)).map((x) => x.memberId));
-    return { list: db.members.filter((m) => ids.has(m.id) && m.phone), target: `${p.title.ko} 신청자 (${statuses.length === 2 ? '접수·승인' : '승인'})`, kind: 'program' };
+    const all = db.members.filter((m) => ids.has(m.id) && m.phone);
+    // Staff may tick only some applicants.
+    const picked = Array.isArray(a.memberIds) ? new Set((a.memberIds as unknown[]).map((x) => str(x, 60))) : null;
+    const list = picked ? all.filter((m) => picked.has(m.id)) : all;
+    return { list, all, target: `${p.title.ko} 신청자 (${statuses.length === 2 ? '접수·승인' : '승인'})${picked ? ` 중 ${list.length}명 선택` : ''}`, kind: 'program' };
   }
   const tag = str(a?.tag, 30);
   const region = str(a?.region, 20);
-  const list = db.members.filter((m) => m.consents.sms && m.phone && (!tag || m.tags.includes(tag as MemberTag)) && (!region || m.region?.code === region));
-  const bits = ['문자 수신 동의 회원', tag && `분류 ${tag}`, region && `지역 ${REGIONS.find((r) => r.code === region)?.name.ko ?? region}`].filter(Boolean);
+  const list = db.members.filter((m) => m.consents.sms && m.phone && (!tag || m.tags.includes(tag as MemberTag)) && regionMatches(m.region, region));
+  const bits = ['문자 수신 동의 회원', tag && `분류 ${tag}`, region && `지역 ${region === 'kr' ? '한국 전체' : REGIONS.find((r) => r.code === region)?.name.ko ?? region}`].filter(Boolean);
   return { list, target: bits.join(' · '), kind: 'news' };
 }
 
@@ -1321,8 +1325,12 @@ export const handlers: Record<string, Handler> = {
   smsRecipients: {
     level: 'super',
     fn: (c, a) => {
-      const { list, target } = smsTargets(c.db, a);
-      return { count: list.length, target, configured: c.env.smsConfigured, names: list.slice(0, 8).map((m) => m.name) };
+      const { list, all, target } = smsTargets(c.db, a);
+      return {
+        count: list.length, target, configured: c.env.smsConfigured, names: list.slice(0, 8).map((m) => m.name),
+        // Program applicants, for picking people one by one.
+        people: all?.map((m) => ({ id: m.id, name: m.nameZh ? `${m.name} (${m.nameZh})` : m.name, phone: m.phone.replace(/^(\d{3})\d+(\d{4})$/, '$1-****-$2') })),
+      };
     },
   },
   smsSend: {
