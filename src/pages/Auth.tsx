@@ -56,7 +56,8 @@ export function Login() {
 
 export function Signup() {
   const { lang, t, path, setMe, site } = useApp();
-  const smsReady = !!site && (site.smsConfigured || site.mode === 'preview');
+  // Noah 2026-12-31: no phone code step at sign-up (people got stuck waiting for it).
+  const smsReady = false;
   const nav = useNavigate();
   const { returnTo, fallback } = useReturnTo();
   const forProgram = site?.programs.find((p) => returnTo.includes(`/programs/${p.id}/apply`));
@@ -133,7 +134,6 @@ export function Signup() {
             </Field>
           </>
         )}
-        {!codeInfo && <p className="muted small">{smsReady ? t('code.optional') : t('code.later')}</p>}
         <Field label={t('signup.email')} hint={site && !site.emailConfigured && site.mode !== 'preview' ? t('signup.emailHintOff') : t('signup.emailHint')}>
           <input type="email" autoComplete="email" value={f.email} onChange={set('email')} />
         </Field>
