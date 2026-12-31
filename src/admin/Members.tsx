@@ -196,7 +196,7 @@ function MemberEdit({ m, onDone }: { m: PublicMember; onDone(saved: boolean): vo
     <form className="form panel" onSubmit={(e) => { e.preventDefault(); run(() => call('adminUpdateMember', { id: m.id, ...f, region })).then((r) => r && onDone(true)); }}>
       <Field label="한글 이름 *"><input value={f.name} onChange={set('name')} required /></Field>
       <Field label="중국어 이름"><input value={f.nameZh} onChange={set('nameZh')} lang="zh-Hans" /></Field>
-      <Field label="휴대전화 *" hint="바꾸면 ‘인증’ 표시가 지워져요."><input type="tel" value={f.phone} onChange={set('phone')} required /></Field>
+      <Field label="휴대전화" hint="한국 010… 또는 외국 번호(국가번호부터). 비워 둘 수도 있어요. 바꾸면 ‘인증’ 표시가 지워져요."><input type="tel" value={f.phone} onChange={set('phone')} /></Field>
       <Field label="이메일"><input type="email" value={f.email} onChange={set('email')} /></Field>
       <Field label="위챗 ID"><input value={f.wechatId} onChange={set('wechatId')} /></Field>
       <Field label="한국어 수준">

@@ -116,9 +116,9 @@ export function Signup() {
         <Field label={t('signup.nameZh')} hint={t('signup.nameZhHint')}>
           <input lang="zh-Hans" value={f.nameZh} onChange={set('nameZh')} />
         </Field>
-        <Field label={`${t('signup.phone')} *`} hint={t('signup.phoneHint')}>
+        <Field label={t('signup.phone')} hint={t('signup.phoneHint')}>
           <div className="row">
-            <input type="tel" inputMode="tel" autoComplete="tel-national" placeholder="010-0000-0000" value={f.phone} onChange={(e) => { set('phone')(e); setCodeInfo(null); setCode(''); }} />
+            <input type="tel" inputMode="tel" autoComplete="tel" placeholder="010-0000-0000 / +86 138 0000 0000" value={f.phone} onChange={(e) => { set('phone')(e); setCodeInfo(null); setCode(''); }} />
             {smsReady && (
               <button type="button" className="btn ghost" disabled={busy} onClick={() => run(() => call('sendPhoneCode', { phone: f.phone })).then((r) => r && setCodeInfo(r))}>
                 {codeInfo ? t('code.resend') : t('code.send')}

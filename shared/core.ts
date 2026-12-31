@@ -71,6 +71,9 @@ const iso = (env: Env) => new Date(env.now()).toISOString();
 // ---------- validation helpers ----------
 export const normPhone = (p: string) => String(p ?? '').replace(/\D/g, '');
 export const isKoreanMobile = (p: string) => /^01[016789]\d{7,8}$/.test(normPhone(p));
+/** Sign-up phone (Noah 2026-12-31: people without a Korean number must be able to join): empty, a Korean mobile,
+ *  or a foreign number such as +86 138… (stored as digits). Texts only ever go to Korean mobiles. */
+export const isMemberPhone = (p: string) => { const d = normPhone(p); return !d || isKoreanMobile(d) || /^[1-9]\d{7,14}$/.test(d); };
 const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const isUsername = (u: string) => /^[a-z0-9_]{4,20}$/.test(u);
 const isPassword = (p: string) => typeof p === 'string' && p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
@@ -179,7 +182,7 @@ function notify(c: Ctx, memberId: string, message: L10n) {
   };
   c.db.notices.push(notice);
   if (member) pushTo(c, (s) => s.memberId === member.id, { title: '다문화행복센터 · 多文化幸福中心', body: message[member.preferredLang] || message.ko, url: `/${member.preferredLang}/mypage` });
-  if (c.env.smsConfigured && member) {
+  if (c.env.smsConfigured && member && isKoreanMobile(member.phone)) {
     c.env.sendSms!(member.phone, `[다문화행복센터] ${message[member.preferredLang] || message.ko}`)
       .then((ok) => { if (!ok) notice.sms = 'failed'; })
       .catch(() => { notice.sms = 'failed'; });
@@ -400,7 +403,7 @@ function smsTargets(db: DB, a: any): { list: Member[]; all?: Member[]; target: s
     const p = need(db.programs.find((x) => x.id === a.programId));
     const statuses = a.includePending === false ? ['approved'] : ['pending', 'approved'];
     const ids = new Set(db.applications.filter((x) => x.programId === p.id && statuses.includes(x.status)).map((x) => x.memberId));
-    const all = db.members.filter((m) => ids.has(m.id) && m.phone);
+    const all = db.members.filter((m) => ids.has(m.id) && isKoreanMobile(m.phone));
     // Staff may tick only some applicants.
     const picked = Array.isArray(a.memberIds) ? new Set((a.memberIds as unknown[]).map((x) => str(x, 60))) : null;
     const list = picked ? all.filter((m) => picked.has(m.id)) : all;
@@ -408,7 +411,7 @@ function smsTargets(db: DB, a: any): { list: Member[]; all?: Member[]; target: s
   }
   const tag = str(a?.tag, 30);
   const region = str(a?.region, 20);
-  const list = db.members.filter((m) => m.consents.sms && m.phone && (!tag || m.tags.includes(tag as MemberTag)) && regionMatches(m.region, region));
+  const list = db.members.filter((m) => m.consents.sms && isKoreanMobile(m.phone) && (!tag || m.tags.includes(tag as MemberTag)) && regionMatches(m.region, region));
   const bits = ['문자 수신 동의 회원', tag && `분류 ${tag}`, region && `지역 ${region === 'kr' ? '한국 전체' : REGIONS.find((r) => r.code === region)?.name.ko ?? region}`].filter(Boolean);
   return { list, target: bits.join(' · '), kind: 'news' };
 }
@@ -557,7 +560,9 @@ export const handlers: Record<string, Handler> = {
       if (!isHangulName(str(a.name))) throw new AppError('bad_name');
       const nameZh = str(a.nameZh, 20);
       if (nameZh && !isChineseName(nameZh)) throw new AppError('bad_name_zh');
-      if (!isKoreanMobile(phone)) throw new AppError('bad_phone');
+      if (!isMemberPhone(phone)) throw new AppError('bad_phone');
+      // The center needs one way to reach the member: a phone number or a WeChat ID.
+      if (!phone && !str(a.wechatId, 60).trim()) throw new AppError('contact_required');
       if (email && !isEmail(email)) throw new AppError('bad_email');
       if (!a.consentPrivacy) throw new AppError('consent_required');
       if (!a.over14) throw new AppError('over14_required');
@@ -1415,7 +1420,7 @@ export const handlers: Record<string, Handler> = {
       const nameZh = str(a.nameZh, 20).trim();
       if (nameZh && !isChineseName(nameZh)) throw new AppError('bad_name_zh');
       const phone = normPhone(a.phone);
-      if (!isKoreanMobile(phone)) throw new AppError('bad_phone');
+      if (!isMemberPhone(phone)) throw new AppError('bad_phone');
       const email = str(a.email, 120).trim();
       if (email && !isEmail(email)) throw new AppError('bad_email');
       if (phone !== m.phone) { m.phone = phone; m.phoneVerified = 'none'; }
