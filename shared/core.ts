@@ -200,7 +200,7 @@ function myNotices(db: DB, m: Member) {
   return [...own, ...casts].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-const POST_LABEL: Record<string, L10n> = { notice: { ko: '공지', zh: '通知' }, review: { ko: '활동 후기', zh: '活动回顾' }, life: { ko: '생활정보', zh: '生活信息' }, blog: { ko: '센터 소식', zh: '中心新闻' } };
+const POST_LABEL: Record<string, L10n> = { notice: { ko: '공지', zh: '通知' }, review: { ko: '활동 후기', zh: '活动回顾' }, life: { ko: '한국생활정보', zh: '韩国生活指南' }, blog: { ko: '센터 소식', zh: '中心新闻' } };
 function announcePost(c: Ctx, p: Post) {
   const l = POST_LABEL[p.type] ?? POST_LABEL.notice;
   return broadcast(c, { ko: `[${l.ko}] ${p.title.ko || p.title.zh}`, zh: `【${l.zh}】${p.title.zh || p.title.ko}` }, `/${p.type === 'life' ? 'life' : 'news'}/${p.id}`);

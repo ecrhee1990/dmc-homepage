@@ -7,7 +7,7 @@ import { fmtDate } from '../i18n';
 import { L10nInput } from './Programs';
 import { BlockEditor, fromBlocks, toBlocks, type Block } from './PostEditor';
 
-const TYPE: Record<string, string> = { notice: '공지사항', review: '활동 후기', life: '생활정보' };
+const TYPE: Record<string, string> = { notice: '공지사항', review: '활동 후기', life: '한국생활정보' };
 const TYPE_ALL: Record<string, string> = { ...TYPE, blog: '블로그' };
 const blank = (): L10n => ({ ko: '', zh: '' });
 
@@ -50,7 +50,7 @@ export function AdminPosts() {
   return (
     <div>
       <div className="row between">
-        <p className="muted">공지사항·활동 후기는 ‘센터 소식’, 생활정보는 ‘생활정보’ 메뉴에 보여요.</p>
+        <p className="muted">공지사항·활동 후기는 ‘센터 소식’, 한국생활정보는 센터 소식의 ‘한국생활정보’ 탭에 보여요.</p>
         <button className="btn" onClick={() => open({ type: 'notice', title: blank(), body: blank(), photoIds: [], published: true })}>새 글</button>
       </div>
       <BlogSync onDone={() => { reload(); refreshSite(); }} />
@@ -99,7 +99,7 @@ function BlogCopy({ onDone }: { onDone(): void }) {
       <div className="row">
         <input type="url" placeholder="https://blog.naver.com/…/글번호" value={url} onChange={(e) => setUrl(e.target.value)} />
         <select value={type} onChange={(e) => setType(e.target.value as typeof type)}>
-          <option value="life">생활정보</option>
+          <option value="life">한국생활정보</option>
           <option value="notice">센터 소식 (공지)</option>
           <option value="review">활동 후기</option>
         </select>
