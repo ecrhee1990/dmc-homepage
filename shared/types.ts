@@ -329,6 +329,9 @@ export interface SmsCampaign {
   total: number;
   sent: number;
   failed: number;
+  providerIds?: string[]; // 알리고 msg_id per accepted send, for 전달 결과 확인
+  errors?: string[]; // provider error texts (first few)
+  testmode?: boolean; // sent while ALIGO_TESTMODE=Y: nothing was really delivered
 }
 
 // ---------- accounting (최고관리자 only) ----------

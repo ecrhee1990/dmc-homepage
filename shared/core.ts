@@ -26,7 +26,9 @@ export interface Env {
   verify(pw: string, hash: string): Promise<boolean>;
   randomId(): string;
   randomCode(): string;
-  sendSms?(phone: string, text: string): Promise<boolean>;
+  sendSms?(phone: string, text: string, info?: { ids: string[]; errors: string[] }): Promise<boolean>;
+  smsStatus?(): Promise<{ provider: string; testmode: boolean; sms?: number; lms?: number; error?: string } | null>;
+  smsDelivery?(ids: string[]): Promise<{ states: Record<string, number>; error?: string }>;
   sendEmail?(to: string, subject: string, text: string): Promise<boolean>;
   /** Store an uploaded image (data URL) and return the URL to show. */
   saveUpload(dataUrl: string): Promise<string>;
@@ -1355,10 +1357,17 @@ export const handlers: Record<string, Handler> = {
         ? `(광고)[다문화행복센터]\n${body}\n수신거부: 마이페이지에서 문자 수신 해제`
         : `[다문화행복센터]\n${body}`;
       let sent = 0, failed = 0;
+      const info = { ids: [] as string[], errors: [] as string[] };
       const queue = [...new Map(list.map((m) => [m.phone, m])).values()];
-      const worker = async () => { for (let m = queue.shift(); m; m = queue.shift()) (await env.sendSms!(m.phone, text).catch(() => false)) ? sent++ : failed++; };
+      const worker = async () => { for (let m = queue.shift(); m; m = queue.shift()) (await env.sendSms!(m.phone, text, info).catch(() => false)) ? sent++ : failed++; };
       await Promise.all(Array.from({ length: 4 }, worker));
-      const log: SmsCampaign = { id: env.randomId(), at: iso(env), by: actor!.name, kind, target, text, total: sent + failed, sent, failed };
+      const st = env.smsStatus ? await env.smsStatus().catch(() => null) : null;
+      const log: SmsCampaign = {
+        id: env.randomId(), at: iso(env), by: actor!.name, kind, target, text, total: sent + failed, sent, failed,
+        ...(info.ids.length ? { providerIds: info.ids } : {}),
+        ...(info.errors.length ? { errors: [...new Set(info.errors)].slice(0, 5) } : {}),
+        ...(st?.testmode ? { testmode: true } : {}),
+      };
       (db.smsLog ??= []).unshift(log);
       db.smsLog = db.smsLog.slice(0, 200);
       return log;
@@ -1367,6 +1376,21 @@ export const handlers: Record<string, Handler> = {
   smsHistory: {
     level: 'super',
     fn: ({ db }) => db.smsLog ?? [],
+  },
+  // 알리고 account check: test mode and remaining message counts (so a "성공" that never arrives can be explained).
+  smsStatus: {
+    level: 'super',
+    fn: async ({ env }) => (env.smsStatus ? await env.smsStatus().catch(() => null) : null),
+  },
+  // Real delivery result of one campaign, asked from 알리고 by its message ids.
+  smsDelivery: {
+    level: 'super',
+    fn: async ({ db, env }, a) => {
+      const log = (db.smsLog ?? []).find((l) => l.id === str(a.id, 80));
+      if (!log) throw new AppError('not_found', 404);
+      if (!log.providerIds?.length || !env.smsDelivery) return { states: {}, error: '이 문자는 전달 결과를 확인할 수 없어요 (예전 기록이거나 알리고가 아니에요)' };
+      return env.smsDelivery(log.providerIds);
+    },
   },
   adminCertificates: {
     level: 'staff',

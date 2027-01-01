@@ -30,17 +30,37 @@ export default function AdminSms() {
     setPicked(next.length === people.length ? null : next);
   };
   const { data: history, reload } = useLoad<SmsCampaign[]>('smsHistory');
+  const { data: status, reload: reloadStatus } = useLoad<{ testmode: boolean; sms?: number; lms?: number; error?: string } | null>('smsStatus');
+  const [delivery, setDelivery] = useState<Record<string, { states: Record<string, number>; error?: string } | 'loading'>>({});
+  const check = (id: string) => {
+    setDelivery((d) => ({ ...d, [id]: 'loading' }));
+    call<{ states: Record<string, number>; error?: string }>('smsDelivery', { id })
+      .then((r) => setDelivery((d) => ({ ...d, [id]: r })))
+      .catch(() => setDelivery((d) => ({ ...d, [id]: { states: {}, error: '확인하지 못했어요' } })));
+  };
   const { run, busy, error } = useAction();
   const full = kind === 'news' ? `(광고)[다문화행복센터]\n${text}\n수신거부: 마이페이지에서 문자 수신 해제` : `[다문화행복센터]\n${text}`;
   const b = bytes(full);
   const send = () => {
     if (!rc || !confirm(`${rc.count}명에게 문자를 보낼까요? 보낸 문자는 취소할 수 없어요.`)) return;
-    run(() => call<SmsCampaign>('smsSend', { ...args, text })).then((r) => { if (r) { setResult(r); setText(''); reload(); } });
+    run(() => call<SmsCampaign>('smsSend', { ...args, text })).then((r) => { if (r) { setResult(r); setText(''); reload(); reloadStatus(); } });
   };
   return (
     <div className="sms">
       {rc && !rc.configured && (
         <Alert>문자 발송 서비스(알리고)가 아직 연결되지 않아서, 받는 사람 확인과 문구 작성까지만 할 수 있어요. 연결하면 바로 보낼 수 있어요.</Alert>
+      )}
+      {status && (
+        status.testmode ? (
+          <Alert kind="error">알리고가 <b>테스트 모드</b>(ALIGO_TESTMODE=Y)로 연결돼 있어요. 이 상태에서는 "성공"으로 나와도 문자가 실제로 가지 않아요. Render › Environment에서 ALIGO_TESTMODE를 지우고 저장해 주세요.</Alert>
+        ) : status.error ? (
+          <Alert kind="error">알리고 잔액을 확인하지 못했어요: {status.error}</Alert>
+        ) : (
+          <p className="muted small">알리고 잔액으로 보낼 수 있는 양: 단문(SMS) 약 {status.sms?.toLocaleString()}건 · 장문(LMS) 약 {status.lms?.toLocaleString()}건{status.sms === 0 && status.lms === 0 ? ' · 충전이 필요해요' : ''}</p>
+        )
+      )}
+      {status && !status.testmode && !status.error && status.sms === 0 && status.lms === 0 && (
+        <Alert kind="error">알리고 잔액이 0이에요. 알리고에서 충전해야 문자가 나가요.</Alert>
       )}
       <fieldset className="choices">
         <legend className="field-l">어떤 문자인가요?</legend>
@@ -91,20 +111,44 @@ export default function AdminSms() {
         </div>
       )}
       <Alert kind="error">{error}</Alert>
-      {result && <Alert kind="ok">{result.total}명에게 보냈어요. 성공 {result.sent}, 실패 {result.failed}.</Alert>}
+      {result && (
+        <Alert kind={result.failed || result.testmode ? 'error' : 'ok'}>
+          {result.total}명 중 알리고 접수 {result.sent}건, 실패 {result.failed}건.
+          {result.testmode ? ' 테스트 모드라서 실제로는 가지 않았어요.' : ' 실제로 전달됐는지는 아래 보낸 기록에서 "전달 결과 확인"을 눌러 보세요 (몇 분 걸릴 수 있어요).'}
+          {result.errors?.length ? <><br />실패 이유: {result.errors.join(' / ')}</> : null}
+        </Alert>
+      )}
       <button className="btn big" disabled={busy || !rc?.configured || !rc?.count || !text.trim() || b > 2000} onClick={send}>{busy ? '보내는 중…' : `${rc?.count ?? 0}명에게 보내기`}</button>
 
       <h3 className="h4">보낸 기록</h3>
       {!history ? <p>불러오는 중…</p> : history.length === 0 ? <Empty>아직 보낸 단체 문자가 없어요.</Empty> : (
         <table className="list stack">
-          <thead><tr><th>보낸 때</th><th>받는 사람</th><th>결과</th><th>내용</th></tr></thead>
+          <thead><tr><th>보낸 때</th><th>받는 사람</th><th>결과</th><th>내용</th><th>실제 전달</th></tr></thead>
           <tbody>
             {history.map((h) => (
               <tr key={h.id}>
                 <td className="nowrap">{new Date(h.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' })} · {h.by}</td>
                 <td>{h.target}</td>
-                <td className="nowrap">{h.sent}/{h.total}{h.failed ? ` (실패 ${h.failed})` : ''}</td>
+                <td className="nowrap">
+                  접수 {h.sent}/{h.total}{h.failed ? ` (실패 ${h.failed})` : ''}{h.testmode ? ' · 테스트 모드(안 감)' : ''}
+                  {h.errors?.length ? <><br /><small className="muted">{h.errors.join(' / ')}</small></> : null}
+                </td>
                 <td><small className="pre">{h.text}</small></td>
+                <td>
+                  {(() => {
+                    const d = delivery[h.id];
+                    if (!h.providerIds?.length) return <small className="muted">확인 불가</small>;
+                    if (d === 'loading') return <small>확인 중…</small>;
+                    if (d) return (
+                      <small>
+                        {Object.entries(d.states).map(([k, n]) => `${k} ${n}`).join(' · ') || '아직 결과 없음'}
+                        {d.error ? <><br /><span className="muted">{d.error}</span></> : null}
+                        <br /><button type="button" className="btn ghost small" onClick={() => check(h.id)}>다시 확인</button>
+                      </small>
+                    );
+                    return <button type="button" className="btn ghost small" onClick={() => check(h.id)}>전달 결과 확인</button>;
+                  })()}
+                </td>
               </tr>
             ))}
           </tbody>

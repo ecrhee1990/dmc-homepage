@@ -8,7 +8,7 @@ import path from 'node:path';
 import { AppError, createDb, dispatch, purgeOldIds, resolveActor, type Env } from '../shared/core';
 import { upgradeDb } from '../shared/seed';
 import type { DB } from '../shared/types';
-import { smsSender, emailSender } from './notify';
+import { smsSender, emailSender, aligoStatus, aligoDelivery } from './notify';
 import { renderPage, robotsTxt, sitemapXml } from './seo';
 import webpush from 'web-push';
 import { bankConfigured, fetchDeposits } from './bank';
@@ -102,6 +102,8 @@ const env: Env = {
   },
   randomCode: () => String(randomInt(0, 1_000_000)).padStart(6, '0'),
   sendSms: sms ?? undefined,
+  smsStatus: aligoStatus,
+  smsDelivery: aligoDelivery,
   sendEmail: mail ?? undefined,
   async saveUpload(dataUrl) {
     const m = /^data:image\/(jpeg|png|webp|gif);base64,(.+)$/.exec(dataUrl);
